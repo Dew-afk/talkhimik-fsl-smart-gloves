@@ -494,11 +494,11 @@ telemetry (20 Hz) ── signing hand (Settings → Recognition)
   labels.json confidence floor or on the `_rest` class nothing is
   emitted (it counts as a release). No model present / wrong hand /
   corrupt files → the threshold rules take over (`ClassifierFactory`).
-  Shipped (2026-11-28): right hand, variant B, 31 classes (A–Z, Ñ,
-  Salamat, Magkano?, kita tayo bukas, `_rest`) from two cal-18 sessions
-  on one mount; held-out frame accuracy 97.9 % (same-sitting takes, so
-  optimistic), floor 0.80. Look-alikes that remain: A/M/N/Ñ/T (thumb
-  position) and U/V (finger spread) — the flex sensors cannot see them.
+  Shipped (2026-11-29): left hand, variant A, 5 classes (A, B, J,
+  Magkano?, `_rest`) from two cal-6 sessions; 70/71 unseen takes right
+  (same sitting, so optimistic), floor 0.80. No right model: the right
+  glove alone uses the threshold rules. Known look-alikes on any hand:
+  A/M/N/Ñ/T (thumb position) and U/V (finger spread).
 - **Two-hand model (optional):** `assets/models/weights_two.json` +
   `labels_two.json` (hand `LR`, inputs `L_*` then `R_*`: each glove's 5
   angles + roll + pitch). Trained from Collect's **Both** recordings
