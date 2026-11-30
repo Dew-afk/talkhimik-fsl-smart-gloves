@@ -26,13 +26,18 @@ class CalibrationScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(calibrationControllerProvider);
+    final person = ref.watch(peopleControllerProvider.select((s) => s.active));
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.calibrationTitle)),
       body: Column(
         children: [
           HeaderBand(
             title: AppStrings.calibrationTitle,
-            chipLabel: state.step > 0 ? 'step ${state.step}/10' : null,
+            chipLabel: state.step > 0
+                ? 'step ${state.step}/10'
+                : person.isEmpty
+                    ? null
+                    : AppStrings.calibratingFor(person),
           ),
           Expanded(
             child: switch (state.phase) {

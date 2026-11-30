@@ -89,7 +89,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byKey(const Key('participant-id-field')), 'P-042');
+    await tester.tap(find.byKey(const Key('person-add-button')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('person-P-042')), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(const Key('consent-switch')),
       150,

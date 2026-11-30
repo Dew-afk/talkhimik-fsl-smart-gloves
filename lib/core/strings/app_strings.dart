@@ -179,10 +179,44 @@ class AppStrings {
   static String calibrationBendPrompt(String finger) =>
       'Bend your $finger to 90°';
 
+  // People sharing the gloves (Settings → Person)
+  static const personSection = 'Person';
+  static const personHelp =
+      'Pick who is using the gloves. Each person keeps their own finger '
+      'calibration and, once trained, their own model. Use an ID or '
+      'nickname, not a full name.';
+  static const personNone = 'No one added yet. Add a person to calibrate '
+      'and record.';
+  static const personAddLabel = 'Add a person';
+  static const personAddButton = 'Add';
+  static const personInvalid =
+      'Use 1 to 24 letters, numbers, - or _ (no spaces).';
+  static const personExists = 'That name is already in the list.';
+  static String personDeleteTitle(String name) => 'Delete $name?';
+  static const personDeleteBody = 'Their saved calibration is removed from '
+      'this phone. Their recordings are kept.';
+  static const personDelete = 'Delete';
+  static const personCancel = 'Cancel';
+  static String personGloveStatus(String glove, DateTime? savedAt) {
+    if (savedAt == null) return '$glove glove: not calibrated yet';
+    final days = DateTime.now().difference(savedAt).inDays;
+    final ago = switch (days) {
+      0 => 'today',
+      1 => '1 day ago',
+      _ => '$days days ago',
+    };
+    return '$glove glove: calibrated $ago';
+  }
+
+  static String calibratingFor(String name) => 'Calibrating for $name';
+
   // Record mode (FR-9, master §5)
   static const recordModeTitle = 'Record mode';
   static const recordNeedsParticipant =
-      'Set the participant ID in Settings first (FR-13).';
+      'Pick or add a person in Settings first.';
+  static String recordNeedsPersonCalibration(String name) =>
+      'Calibrate this glove for $name first, so their recordings use '
+      'their own calibration.';
   static const recordNeedsConsent =
       'Consent must be given before data collection (NFR-8).';
   static const recordNeedsCalibration =

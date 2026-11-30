@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/providers.dart';
 import '../../core/strings/app_strings.dart';
 import '../../data/glove/mock_glove_connection.dart';
+import '../../domain/models/telemetry_packet.dart';
 import '../widgets/ble_diagnostics_panel.dart';
 import '../widgets/header_band.dart';
 import '../widgets/recognition_debug_panel.dart';
@@ -19,6 +20,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _participantController = TextEditingController();
+  String? _addError;
 
   @override
   void dispose() {
@@ -34,13 +36,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final transcriptController = ref.read(transcriptControllerProvider.notifier);
     final ttsController = ref.read(ttsControllerProvider.notifier);
     final settingsController = ref.read(settingsControllerProvider.notifier);
+    final people = ref.watch(peopleControllerProvider);
+    final peopleController = ref.read(peopleControllerProvider.notifier);
 
-    // Seed the field once the persisted id arrives (and only if the user
-    // hasn't started typing).
-    if (participant.loaded &&
-        _participantController.text.isEmpty &&
-        participant.participantId.isNotEmpty) {
-      _participantController.text = participant.participantId;
+    Future<void> addPerson() async {
+      final error = await peopleController.add(_participantController.text);
+      if (!mounted) return;
+      setState(() => _addError = error);
+      if (error == null) _participantController.clear();
     }
 
     return Scaffold(
@@ -128,18 +131,77 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 settingsController.setSigningHand(selection.first),
           ),
           const SizedBox(height: 16),
-          _section(context, 'Participant profile (anonymized)'),
-          TextField(
-            key: const Key('participant-id-field'),
-            controller: _participantController,
-            decoration: const InputDecoration(
-              labelText: 'Participant ID',
-              helperText:
-                  'IDs only — never names (FR-13, DR-4). Data collection '
-                  'stays blocked without consent.',
-              border: OutlineInputBorder(),
+          _section(context, AppStrings.personSection),
+          const Text(AppStrings.personHelp),
+          const SizedBox(height: 8),
+          if (people.loaded && people.names.isEmpty)
+            const Text(AppStrings.personNone),
+          for (final name in people.names)
+            ListTile(
+              key: Key('person-$name'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(name == people.active
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked),
+              title: Text(name),
+              subtitle: name == people.active
+                  ? Text([
+                      for (final (hand, glove) in const [
+                        (GloveHand.left, 'Left'),
+                        (GloveHand.right, 'Right'),
+                      ])
+                        AppStrings.personGloveStatus(
+                            glove, people.calibrations[hand]?.savedAt),
+                    ].join('\n'))
+                  : null,
+              onTap: () => peopleController.select(name),
+              trailing: IconButton(
+                tooltip: AppStrings.personDelete,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text(AppStrings.personDeleteTitle(name)),
+                      content: const Text(AppStrings.personDeleteBody),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text(AppStrings.personCancel),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, true),
+                          child: const Text(AppStrings.personDelete),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok ?? false) await peopleController.delete(name);
+                },
+              ),
             ),
-            onChanged: (v) => settingsController.setParticipantId(v),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('participant-id-field'),
+                  controller: _participantController,
+                  decoration: InputDecoration(
+                    labelText: AppStrings.personAddLabel,
+                    errorText: _addError,
+                    border: const OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => addPerson(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const Key('person-add-button'),
+                onPressed: addPerson,
+                child: const Text(AppStrings.personAddButton),
+              ),
+            ],
           ),
           SwitchListTile(
             key: const Key('consent-switch'),

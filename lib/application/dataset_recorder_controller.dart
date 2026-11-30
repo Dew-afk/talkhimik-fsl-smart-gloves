@@ -151,7 +151,7 @@ class DatasetRecorderController extends Notifier<RecorderState> {
     final prev = _lastRxSeq[hand];
     if (prev != null && seqGap(prev, t.seq) > 3) _linkLoss.add(hand);
     _lastRxSeq[hand] = t.seq;
-    _latest[hand] = t;
+    _latest[hand] = ref.read(peopleControllerProvider).personal(hand, t);
   }
 
   /// While a take runs, a skipped row says why (before: rows silently
@@ -231,10 +231,19 @@ class DatasetRecorderController extends Notifier<RecorderState> {
       return;
     }
     _hands = hands;
+    final people = ref.read(peopleControllerProvider);
     for (final hand in hands) {
-      final id = live.forHand(hand).calInfo?.calibrationId ?? 0;
+      final id = _ownCal(hand)?.calibrationId ?? 0;
       if (connected.contains(hand) && id == 0) {
         state = state.copyWith(error: AppStrings.recordNeedsCalibration);
+        return;
+      }
+      // Someone else's calibration would mix into this person's data.
+      if (connected.contains(hand) &&
+          people.active.isNotEmpty &&
+          people.calFor(hand) == null) {
+        state = state.copyWith(
+            error: AppStrings.recordNeedsPersonCalibration(people.active));
         return;
       }
     }
@@ -339,8 +348,7 @@ class DatasetRecorderController extends Notifier<RecorderState> {
     final signerId = participantId.isEmpty
         ? 'anon-${_random.nextInt(9000) + 1000}'
         : participantId;
-    final live = ref.read(liveControllerProvider).forHand(hand);
-    final calInfo = live.calInfo ?? _calInfoFor(hand, null);
+    final calInfo = _calInfoFor(hand, null);
     final table = CalibrationTable(calInfo);
     final session = DatasetSession(
       sessionId: 'S-${DateTime.now().millisecondsSinceEpoch}',
@@ -375,6 +383,11 @@ class DatasetRecorderController extends Notifier<RecorderState> {
     return session;
   }
 
+  /// The active person's calibration of [hand]'s glove, else the glove's.
+  CalInfoPacket? _ownCal(GloveHand hand) =>
+      ref.read(peopleControllerProvider).calFor(hand) ??
+      ref.read(liveControllerProvider).forHand(hand).calInfo;
+
   int? _mountIdFor(GloveHand hand) => ref
       .read(liveControllerProvider)
       .forHand(hand)
@@ -384,8 +397,8 @@ class DatasetRecorderController extends Notifier<RecorderState> {
   /// Fallback CAL_INFO when the live mirror is empty (should not happen
   /// for a calibrated glove): a benign all-valid, 10 kΩ profile.
   CalInfoPacket _calInfoFor(GloveHand hand, DatasetSession? session) {
-    final live = ref.read(liveControllerProvider).forHand(hand).calInfo;
-    if (live != null) return live;
+    final own = _ownCal(hand);
+    if (own != null) return own;
     return CalInfoPacket(
       validMask: session?.validMask ?? 0x1F,
       weakMask: 0,

@@ -68,6 +68,9 @@ class TranscriptController extends Notifier<TranscriptState> {
       unawaited(_gestureSub?.cancel());
       unawaited(_recognitionSub?.cancel());
     });
+    // Log entries follow the person picked in Settings.
+    ref.listen(peopleControllerProvider.select((s) => s.active),
+        (_, next) => state = state.copyWith(participantId: next));
     _loadSettings();
     return const TranscriptState();
   }

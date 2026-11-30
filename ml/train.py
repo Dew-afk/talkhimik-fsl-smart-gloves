@@ -645,10 +645,12 @@ def pair_two_hand(rows):
     return out
 
 
-def train_two_hand(input_dir, out_dir, seed=7, custom_ids=None):
+def train_two_hand(input_dir, out_dir, seed=7, custom_ids=None, signer=None):
     """Two-hand model from Both-mode sessions -> labels_two.json +
     weights_two.json. Returns a report section, or None without data."""
     rows, _ = load_dataset(input_dir, two_hand=True)
+    if signer:
+        rows = [r for r in rows if r["signer"] == signer]
     paired = pair_two_hand(rows)
     if len({r["label"] for r in paired}) < 2:
         return None
@@ -689,10 +691,14 @@ def main():
     ap.add_argument("input_dir")
     ap.add_argument("--out", default="out")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--signer", help="train on this person's recordings "
+                    "only (their model: assets/models/<signer>/)")
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
     rows, loader_report = load_dataset(args.input_dir)
+    if args.signer:
+        rows = [r for r in rows if r["signer"] == args.signer]
     clean_path = os.path.join(args.out, "clean_dataset.csv")
     write_clean_csv(rows, clean_path)
     with open(clean_path, "rb") as f:
@@ -815,7 +821,8 @@ def main():
                   canonical, variant, model.classes, floor, metrics,
                   trained_on, motion, paths, custom_ids)
     wrong_rows = [r for r in load_dataset(args.input_dir, wrong_moves=True)[0]
-                  if r["hand"] == canonical]
+                  if r["hand"] == canonical
+                  and r["signer"] == (args.signer or r["signer"])]
     wrong = score_wrong_moves(
         wrong_rows, lambda X: model.predict_proba((X - mu) / sigma),
         model.classes, variant, floor if floor is not None else 0.95,
@@ -831,7 +838,8 @@ def main():
     report = _report_text(args, loader_report, hands, train_hands,
                           canonical, variant, metrics, floor, floor_table,
                           trained_on, signers, wrong, conflicts)
-    two = train_two_hand(args.input_dir, args.out, args.seed, custom_ids)
+    two = train_two_hand(args.input_dir, args.out, args.seed, custom_ids,
+                         args.signer)
     if two:
         report += "\n" + two
     with open(os.path.join(args.out, "report.md"), "w",

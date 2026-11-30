@@ -113,6 +113,17 @@ void main() {
         AppStrings.recordNeedsCalibration);
   });
 
+  test("a person without their own calibration of a connected glove can't "
+      "record on someone else's", () async {
+    final c = makeContainer();
+    await emitCalInfo(calInfo(3)); // goes to P-001
+    await c.read(peopleControllerProvider.notifier).add('maria');
+    await emit(frame(1, 3));
+    await startRecording(c);
+    expect(c.read(datasetRecorderControllerProvider).error,
+        AppStrings.recordNeedsPersonCalibration('maria'));
+  });
+
   test('link loss > 3 frames is counted but the fresh frame kept; take_id '
       'increments per start press (master §5.1)', () async {
     final c = makeContainer();

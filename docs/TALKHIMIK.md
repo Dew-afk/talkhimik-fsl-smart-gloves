@@ -215,7 +215,7 @@ in debug builds.
 | FR-9 | Dataset recorder — 5 Hz labeled streams, CSV + sidecar | `dataset_recorder_controller.dart`, `dataset_file_writer.dart` |
 | FR-10 | Hive event log + sync queue (C-S4) | `hive_log_store.dart` (boxes: events, syncQueue, sessions) |
 | FR-12 | Status bar (both gloves aggregate) | `device_status_bar.dart` |
-| FR-13 | Anonymized participant id + consent (shared_preferences only) | `settings_controller.dart`, `settings_service.dart` |
+| FR-13 | People (IDs/nicknames, own calibration + model) + consent (shared_preferences only) | `people_controller.dart`, `settings_controller.dart`, `settings_service.dart` |
 | FR-15 | TTS/settings | tts/settings controllers |
 | FR-16 | Event CSV export | `export_controller.dart` |
 | NFR-1/7/8/9 | Latency ≤ 500 ms · terminology · consent gate · 3 s banner | transcript, strings, recorder, glove |
@@ -258,6 +258,31 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 - Cancel (0x04) keeps the previous profile. Summary: per-finger
   valid/weak/flat Ω/90° Ω/span + header (cal_id, fw, R_DIV).
 
+### People sharing the gloves (Settings → Person)
+
+- A list of people (IDs or nicknames: 1–24 of A–Z a–z 0–9 - _, unique
+  ignoring case); the active one is the participant id, so recordings and
+  logs are tagged with them. Stored in shared_preferences
+  (`settings.people`, `settings.personCal.<L|R>.<person>`).
+- **Each person keeps their own flex calibration per glove.** The glove
+  still holds only its last calibration; a CAL_INFO whose calibration_id
+  this phone has not seen before is saved to the active person
+  (`PeopleController.adoptGloveCalibration`). While another person is
+  active, the app redoes the finger angles, valid bits and calibration_id
+  from each frame's raw ADC with that person's saved CAL_INFO
+  (`withCalibration`, sensor_math.dart) — Live, recognition and the
+  recorder all see the same frames. A person with no calibration for a
+  glove gets the glove's own angles, and recording on that glove is
+  blocked until they calibrate it. No firmware change: TELEMETRY already
+  carries raw ADC.
+- The motion sensor setup (mount) stays on the glove and is shared.
+- First run after the update: the existing participant id becomes the
+  first person and keeps the cached `calinfo.L/R`.
+- Models: `assets/models/<person lowercase>/labels.json` + `weights.json`
+  (and `_two` files) win over the shared `assets/models/` model. Each
+  folder must be listed in `pubspec.yaml` (assets are not recursive) and
+  the app rebuilt.
+
 ### Motion sensor setup (IMU mount, fw 1.3.0)
 
 - Calibration screen, below the hand picker: one card per glove with
@@ -295,7 +320,7 @@ seq-gap loss, trailing-second update rate, mismatch flag):
   their columns.
 - Takes: each Start press increments `take_id` (new session → 1); rows only
   flow while a labeled take runs; empty label blocked. Signer id =
-  participantId (FR-13) or `anon-XXXX`. Consent gate unchanged (NFR-8).
+  the active person (Settings → Person) or `anon-XXXX`. Consent gate unchanged (NFR-8).
 - **Undo last take** (button after a take ends, with a confirm): deletes
   that take's rows from every session CSV it wrote to, rewrites the
   sidecars and rebuilds coverage. One level; works until the app restarts.
@@ -325,7 +350,8 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 - **Hive** (pure Dart; IndexedDB on web): `events`, `syncQueue` (C-S4),
   `sessions`. Participant id/consent live in shared_preferences only.
 - **shared_preferences**: language/rate/voice/mute, large text,
-  participantId, consentGiven/Date, forceMock + demoScenario (in the
+  participantId (= active person), people + their calibrations (§5),
+  consentGiven/Date, forceMock + demoScenario (in the
   Settings "Developer" section), signing hand + phone-recognition toggle
   (Settings → Recognition / Developer, §13), calinfo.L/R.
 - **Mock glove** (dev/demo/test): transcript scenarios (alphabet sweep,
@@ -560,10 +586,13 @@ telemetry (20 Hz) ── signing hand (Settings → Recognition)
 1. collect    Collect screen → record takes (10+ per letter, REST too)
 2. export     Collect → "Share all for training" → save the folder
 3. train      ml/.venv: python train.py <folder> --out out
-              (pip install -r requirements.txt)
+              (pip install -r requirements.txt; --signer <person> trains
+              on that person's recordings only)
 4. install    copy out/weights.json + out/labels.json (and
               weights_two.json + labels_two.json when Both takes were
-              recorded) into assets/models/ and rebuild the app
+              recorded) into assets/models/ — or assets/models/<person>/
+              for a person's own model, listed in pubspec.yaml — and
+              rebuild the app
 5. test       Home with the real glove: debug panel shows
               phone-tflite + the model version
 ```

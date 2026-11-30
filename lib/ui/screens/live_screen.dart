@@ -116,7 +116,10 @@ class _HandPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = hand.telemetry;
     final calId = t?.calibrationId ?? hand.calInfo?.calibrationId;
-    final table = hand.calInfo == null ? null : CalibrationTable(hand.calInfo!);
+    // The active person's calibration, when they have one for this glove.
+    final cal =
+        ref.watch(peopleControllerProvider).calFor(hand.hand) ?? hand.calInfo;
+    final table = cal == null ? null : CalibrationTable(cal);
     // Per-finger weak spans come from the CAL_INFO weak mask (§4.3).
     final weakMask = table?.packet.weakMask ?? 0;
     final scheme = Theme.of(context).colorScheme;
