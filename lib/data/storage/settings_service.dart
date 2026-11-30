@@ -54,6 +54,16 @@ abstract interface class SettingsService {
   /// Words added on the Record screen, one JSON object each.
   Future<List<String>> customWords();
   Future<void> setCustomWords(List<String> value);
+
+  /// People who use the gloves (Settings → Person). The active one is
+  /// [participantId].
+  Future<List<String>> people();
+  Future<void> setPeople(List<String> value);
+
+  /// One person's own calibration of one glove ('L' / 'R') as JSON;
+  /// null = none saved (null also deletes it).
+  Future<String?> personCalibration(String person, String hand);
+  Future<void> setPersonCalibration(String person, String hand, String? json);
 }
 
 /// shared_preferences implementation (Windows/web/Android all supported).
@@ -77,6 +87,9 @@ class SharedPrefsSettingsService implements SettingsService {
   static const _kPhoneRecognitionEnabled = 'settings.phoneRecognitionEnabled';
   static const _kStillPhrases = 'settings.stillPhrases';
   static const _kCustomWords = 'settings.customWords';
+  static const _kPeople = 'settings.people';
+  static String _kPersonCal(String person, String hand) =>
+      'settings.personCal.$hand.$person';
 
   @override
   Future<String> outputLanguage() async =>
@@ -188,4 +201,23 @@ class SharedPrefsSettingsService implements SettingsService {
   @override
   Future<void> setCustomWords(List<String> value) =>
       _prefs.setStringList(_kCustomWords, value);
+
+  @override
+  Future<List<String>> people() async =>
+      await _prefs.getStringList(_kPeople) ?? const [];
+
+  @override
+  Future<void> setPeople(List<String> value) =>
+      _prefs.setStringList(_kPeople, value);
+
+  @override
+  Future<String?> personCalibration(String person, String hand) =>
+      _prefs.getString(_kPersonCal(person, hand));
+
+  @override
+  Future<void> setPersonCalibration(
+          String person, String hand, String? json) =>
+      json == null
+          ? _prefs.remove(_kPersonCal(person, hand))
+          : _prefs.setString(_kPersonCal(person, hand), json);
 }

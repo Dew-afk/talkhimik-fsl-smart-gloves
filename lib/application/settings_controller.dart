@@ -9,7 +9,6 @@ import 'providers.dart';
 /// ethics-critical participant profile and the demo flags.
 class SettingsState {
   const SettingsState({
-    this.participantId = '',
     this.consentGiven = false,
     this.consentDate,
     this.isMinor = false,
@@ -20,7 +19,6 @@ class SettingsState {
     this.loaded = false,
   });
 
-  final String participantId;
   final bool consentGiven;
   final DateTime? consentDate;
   final bool isMinor;
@@ -36,7 +34,6 @@ class SettingsState {
   final bool loaded;
 
   SettingsState copyWith({
-    String? participantId,
     bool? consentGiven,
     DateTime? consentDate,
     bool? isMinor,
@@ -47,7 +44,6 @@ class SettingsState {
     bool? loaded,
   }) =>
       SettingsState(
-        participantId: participantId ?? this.participantId,
         consentGiven: consentGiven ?? this.consentGiven,
         consentDate: consentDate ?? this.consentDate,
         isMinor: isMinor ?? this.isMinor,
@@ -68,7 +64,6 @@ class SettingsController extends Notifier<SettingsState> {
   }  Future<void> _load() async {
     final settings = ref.read(settingsServiceProvider);
     state = SettingsState(
-      participantId: await settings.participantId(),
       consentGiven: await settings.consentGiven(),
       consentDate: await settings.consentDate(),
       forceMock: await settings.forceMock(),
@@ -77,12 +72,6 @@ class SettingsController extends Notifier<SettingsState> {
       phoneRecognitionEnabled: await settings.phoneRecognitionEnabled(),
       loaded: true,
     );
-  }
-
-  Future<void> setParticipantId(String id) async {
-    final trimmed = id.trim();
-    await ref.read(settingsServiceProvider).setParticipantId(trimmed);
-    state = state.copyWith(participantId: trimmed);
   }
 
   Future<void> setConsentGiven(bool consent) async {

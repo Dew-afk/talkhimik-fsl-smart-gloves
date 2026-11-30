@@ -19,6 +19,18 @@ class ModelAssetLoader {
   static const String twoLabelsPath = 'assets/models/labels_two.json';
   static const String twoWeightsPath = 'assets/models/weights_two.json';
 
+  /// [person]'s own model in `assets/models/<person lowercase>/` (the
+  /// folder must be listed in pubspec.yaml), else the shared one.
+  Future<ModelBundle?> loadFor(
+      String person, String labelsAsset, String weightsAsset) async {
+    String own(String path) => path.replaceFirst(
+        'assets/models/', 'assets/models/${person.toLowerCase()}/');
+    return (person.isEmpty
+            ? null
+            : await load(own(labelsAsset), own(weightsAsset))) ??
+        await load(labelsAsset, weightsAsset);
+  }
+
   Future<ModelBundle?> load(
       [String labelsAsset = labelsPath,
       String weightsAsset = weightsPath]) async {

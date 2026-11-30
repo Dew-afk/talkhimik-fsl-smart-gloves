@@ -57,7 +57,9 @@ class LiveController extends Notifier<LiveState> {
     _subs.add(connection.calInfo.listen((c) => _onCalInfo(expected, c)));
   }
 
-  void _onTelemetry(GloveHand expected, TelemetryPacket t) {
+  void _onTelemetry(GloveHand expected, TelemetryPacket raw) {
+    // The active person's own calibration reads the raw ADC.
+    final t = ref.read(peopleControllerProvider).personal(expected, raw);
     final isLeft = expected == GloveHand.left;
     final current = isLeft ? state.left : state.right;
     final times = isLeft ? _leftFrameTimes : _rightFrameTimes;
@@ -96,10 +98,24 @@ class LiveController extends Notifier<LiveState> {
     // Mirror into the per-hand cache (master §4.5) — this controller is
     // always bound, so every CAL_INFO notify lands here; the glove's NVS
     // stays the authority.
-    unawaited(ref.read(calInfoCacheProvider).save(expected, c));
     final isLeft = expected == GloveHand.left;
     final current = isLeft ? state.left : state.right;
+    unawaited(_saveCalInfo(expected, c, current.calInfo?.calibrationId));
     final next = current.copyWith(calInfo: c);
     state = isLeft ? state.copyWith(left: next) : state.copyWith(right: next);
+  }
+
+  /// Mirrors [c] into the cache; a calibration_id this phone has not seen
+  /// before is a new calibration, so it goes to the active person.
+  Future<void> _saveCalInfo(
+      GloveHand hand, CalInfoPacket c, int? seenThisRun) async {
+    final cache = ref.read(calInfoCacheProvider);
+    final seen = seenThisRun ?? (await cache.load(hand))?.calibrationId;
+    await cache.save(hand, c);
+    if (seen != c.calibrationId && ref.mounted) {
+      await ref
+          .read(peopleControllerProvider.notifier)
+          .adoptGloveCalibration(hand, c);
+    }
   }
 }

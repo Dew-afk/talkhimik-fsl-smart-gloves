@@ -34,6 +34,10 @@ flutter:
     # The app works with no model present —
     # it falls back to the C1 threshold rules.
     - assets/models/
+    # One line per person with their own model:
+    - assets/models/dewey/
+    - assets/models/nadine/
+    - assets/models/shina/
   fonts:
     - family: Inter
       fonts:

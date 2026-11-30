@@ -29,6 +29,7 @@ import 'export_controller.dart';
 import 'glove_controller.dart';
 import 'live_controller.dart';
 import 'mount_calibration_controller.dart';
+import 'people_controller.dart';
 import 'recognition_controller.dart';
 import 'settings_controller.dart';
 import 'transcript_controller.dart';
@@ -125,13 +126,24 @@ final recognitionEventBusProvider =
 /// Shipped model bundle (C4): labels.json + weights.json from assets.
 /// Null = no usable model — the recognizer falls back to the C1
 /// threshold rules, and the app works with no model present.
-final modelBundleProvider = FutureProvider<ModelBundle?>(
-    (ref) => ModelAssetLoader().load());
+/// The active person's own model (`assets/models/<person>/`) wins over the
+/// shared one.
+final modelBundleProvider = FutureProvider<ModelBundle?>((ref) =>
+    ModelAssetLoader().loadFor(
+        ref.watch(peopleControllerProvider.select((s) => s.active)),
+        ModelAssetLoader.labelsPath,
+        ModelAssetLoader.weightsPath));
 
 /// The two-hand model (null until one is trained from Both recordings).
 final twoHandModelBundleProvider = FutureProvider<ModelBundle?>((ref) =>
-    ModelAssetLoader().load(
-        ModelAssetLoader.twoLabelsPath, ModelAssetLoader.twoWeightsPath));
+    ModelAssetLoader().loadFor(
+        ref.watch(peopleControllerProvider.select((s) => s.active)),
+        ModelAssetLoader.twoLabelsPath,
+        ModelAssetLoader.twoWeightsPath));
+
+/// People sharing the gloves, each with their own calibration and model.
+final peopleControllerProvider =
+    NotifierProvider<PeopleController, PeopleState>(PeopleController.new);
 
 final appVersionProvider = Provider<String>((ref) => kAppVersion);
 

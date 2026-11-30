@@ -80,4 +80,24 @@ class InMemorySettingsService implements SettingsService {
   Future<List<String>> customWords() async => words;
   @override
   Future<void> setCustomWords(List<String> value) async => words = value;
+
+  List<String> peopleList = [];
+  @override
+  Future<List<String>> people() async => peopleList;
+  @override
+  Future<void> setPeople(List<String> value) async => peopleList = value;
+
+  final Map<String, String> personCals = {};
+  @override
+  Future<String?> personCalibration(String person, String hand) async =>
+      personCals['$hand.$person'];
+  @override
+  Future<void> setPersonCalibration(
+      String person, String hand, String? json) async {
+    if (json == null) {
+      personCals.remove('$hand.$person');
+    } else {
+      personCals['$hand.$person'] = json;
+    }
+  }
 }

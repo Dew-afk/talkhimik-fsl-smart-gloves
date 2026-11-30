@@ -65,6 +65,9 @@ Run the self-check (synthetic data, no real dataset needed):
   Dart fallback reads exactly this), `labels.json` (input spec, class →
   word_id map, confidence floor, trained-on summary, metrics).
 
+One person only: `--signer <person>` (the Settings → Person name). Their
+model goes in `assets/models/<person lowercase>/`, listed in `pubspec.yaml`.
+
 ## Shipping a new model to the app (C4)
 
 Copy `labels.json` and `weights.json` into `assets/models/` and rebuild
