@@ -71,21 +71,43 @@ class LabelCoverage {
       };
 }
 
-/// The coverage index: per-label stats plus when it was built.
+/// The coverage index: per-label stats (everyone, and per signer) plus
+/// when it was built.
 class CoverageIndex {
-  CoverageIndex({required this.labels, required this.updatedAt});
+  CoverageIndex({
+    required this.labels,
+    required this.updatedAt,
+    this.bySigner = const {},
+  });
 
-  factory CoverageIndex.fromJson(Map<String, Object?> json) => CoverageIndex(
-        labels: {
-          for (final e in (json['labels'] as Map<String, Object?>? ?? {}).entries)
+  factory CoverageIndex.fromJson(Map<String, Object?> json) {
+    Map<String, LabelCoverage> parse(Object? m) => {
+          for (final e in (m as Map<String, Object?>? ?? {}).entries)
             e.key: LabelCoverage.fromJson(e.value as Map<String, Object?>),
-        },
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(
-            json['updated_at'] as int? ?? 0),
-      );
+        };
+    return CoverageIndex(
+      labels: parse(json['labels']),
+      bySigner: {
+        for (final e
+            in (json['by_signer'] as Map<String, Object?>? ?? {}).entries)
+          e.key: parse(e.value),
+      },
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(
+          json['updated_at'] as int? ?? 0),
+    );
+  }
 
   final Map<String, LabelCoverage> labels;
   final DateTime updatedAt;
+
+  /// The same stats split by signer id (Settings → Person).
+  final Map<String, Map<String, LabelCoverage>> bySigner;
+
+  List<String> get signers => bySigner.keys.toList()..sort();
+
+  /// Only [signer]'s takes (empty when they recorded nothing).
+  CoverageIndex forSigner(String signer) => CoverageIndex(
+      labels: bySigner[signer] ?? const {}, updatedAt: updatedAt);
 
   int get totalTakes =>
       labels.values.fold(0, (sum, c) => sum + c.takes);
@@ -100,11 +122,16 @@ class CoverageIndex {
 
   Map<String, Object?> toJson() => {
         'updated_at': updatedAt.millisecondsSinceEpoch,
-        'labels': {
-          for (final e in labels.entries.toList()
-            ..sort((a, b) => a.key.compareTo(b.key)))
-            e.key: e.value.toJson(),
+        'labels': _labelsJson(labels),
+        'by_signer': {
+          for (final s in signers) s: _labelsJson(bySigner[s]!),
         },
+      };
+
+  static Map<String, Object?> _labelsJson(Map<String, LabelCoverage> m) => {
+        for (final e in m.entries.toList()
+          ..sort((a, b) => a.key.compareTo(b.key)))
+          e.key: e.value.toJson(),
       };
 }
 
@@ -126,7 +153,9 @@ class CoverageIndexStore {
       final file = File('${dir.path}/$fileName');
       if (await file.exists()) {
         final decoded = jsonDecode(await file.readAsString());
-        if (decoded is Map<String, Object?>) {
+        // Files from before the per-person split are rebuilt.
+        if (decoded is Map<String, Object?> &&
+            decoded.containsKey('by_signer')) {
           return CoverageIndex.fromJson(decoded);
         }
       }
@@ -141,16 +170,21 @@ class CoverageIndexStore {
   Future<CoverageIndex> rebuild() async {
     final dir = await _dirProvider();
     final labels = <String, LabelCoverage>{};
+    final bySigner = <String, Map<String, LabelCoverage>>{};
 
-    void bump(String label, void Function(LabelCoverage c) apply) {
-      final c = labels.putIfAbsent(label, () => LabelCoverage(
+    void bump(String label, String? signer,
+        void Function(LabelCoverage c) apply) {
+      LabelCoverage fresh() => LabelCoverage(
             takes: 0,
             rows: 0,
             hands: <String>{},
             calibrationIds: <int>{},
             signers: <String>{},
-          ));
-      apply(c);
+          );
+      apply(labels.putIfAbsent(label, fresh));
+      if (signer != null) {
+        apply(bySigner.putIfAbsent(signer, () => {}).putIfAbsent(label, fresh));
+      }
     }
 
     if (await dir.exists()) {
@@ -174,7 +208,7 @@ class CoverageIndexStore {
             final label = fields[labelCol];
             final takeKey = '${fields[sessionCol]}|${fields[takeCol]}';
             final isNewTake = takesSeen.add('$label|$takeKey');
-            bump(label, (c) {
+            bump(label, signerCol >= 0 ? fields[signerCol] : null, (c) {
               if (isNewTake) c.takes++;
               c.rows++;
               if (handCol >= 0) c.hands.add(fields[handCol]);
@@ -191,7 +225,8 @@ class CoverageIndexStore {
       }
     }
 
-    final index = CoverageIndex(labels: labels, updatedAt: DateTime.now());
+    final index = CoverageIndex(
+        labels: labels, bySigner: bySigner, updatedAt: DateTime.now());
     final file = File('${dir.path}/$fileName');
     await file.writeAsString(jsonEncode(index.toJson()));
     return index;

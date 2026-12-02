@@ -180,6 +180,15 @@ class DatasetRecorderController extends Notifier<RecorderState> {
     await _loadSessions();
   }
 
+  /// Deletes every finished session recorded by [signer] (the coverage
+  /// picker's "Delete all of X's recordings"). Refused while recording.
+  Future<void> deleteSessionsOf(String signer) async {
+    if (state.phase == RecordingPhase.recording) return;
+    for (final s in [...state.sessions]) {
+      if (s.signerId == signer) await deleteSession(s);
+    }
+  }
+
   Future<void> _loadSessions() async {
     try {
       final sessions = await ref.read(datasetWriterProvider).listSessions();

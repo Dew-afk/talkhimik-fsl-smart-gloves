@@ -100,11 +100,38 @@ class DatasetReviewController extends Notifier<DatasetReviewState> {
   }
 
   /// Deletes a take's rows for good.
-  Future<void> delete(TakeReport take) async {
-    final s = _session(take.sessionId);
-    await ref.read(datasetWriterProvider).deleteTakeRows(s, take.takeId);
+  Future<void> delete(TakeReport take) => deleteAll([take]);
+
+  /// Deletes several takes' rows for good (one rewrite per session).
+  Future<void> deleteAll(Iterable<TakeReport> takes) async {
+    final writer = ref.read(datasetWriterProvider);
+    for (final e in _bySession(takes).entries) {
+      await writer.deleteTakeRows(_session(e.key), e.value);
+    }
     await ref.read(datasetRecorderControllerProvider.notifier).filesEdited();
     await load();
+  }
+
+  /// Leaves several takes out of training ([exclude]) or puts them back.
+  Future<void> setExcluded(Iterable<TakeReport> takes, bool exclude) async {
+    final writer = ref.read(datasetWriterProvider);
+    for (final e in _bySession(takes).entries) {
+      final s = _session(e.key);
+      await writer.setExcludedTakes(
+          s.sidecarName,
+          exclude
+              ? s.excludedTakes.union(e.value)
+              : s.excludedTakes.difference(e.value));
+    }
+    await load();
+  }
+
+  static Map<String, Set<int>> _bySession(Iterable<TakeReport> takes) {
+    final out = <String, Set<int>>{};
+    for (final t in takes) {
+      out.putIfAbsent(t.sessionId, () => {}).add(t.takeId);
+    }
+    return out;
   }
 
   /// What Auto-clean would change, for the confirm dialog.

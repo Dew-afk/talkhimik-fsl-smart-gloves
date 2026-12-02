@@ -6,28 +6,89 @@ import '../../core/strings/app_strings.dart';
 import '../../domain/dataset/take_review.dart';
 import '../../domain/models/telemetry_packet.dart';
 
+String _keyOf(TakeReport t) => '${t.sessionId}#${t.takeId}';
+
 /// Review recordings before training: every take graded, with fixes.
-class DatasetReviewScreen extends ConsumerWidget {
+/// Long-press a take to select several and act on them at once.
+class DatasetReviewScreen extends ConsumerStatefulWidget {
   const DatasetReviewScreen({super.key});
 
   static const minTakes = 10;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DatasetReviewScreen> createState() =>
+      _DatasetReviewScreenState();
+}
+
+class _DatasetReviewScreenState extends ConsumerState<DatasetReviewScreen> {
+  final Set<String> _selected = {};
+
+  void _toggle(TakeReport t) => setState(() {
+        if (!_selected.remove(_keyOf(t))) _selected.add(_keyOf(t));
+      });
+
+  List<TakeReport> _selectedTakes() => [
+        for (final t in ref
+            .read(datasetReviewControllerProvider)
+            .review
+            .words
+            .expand((w) => w.takes))
+          if (_selected.contains(_keyOf(t))) t,
+      ];
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(datasetReviewControllerProvider);
     final ctrl = ref.read(datasetReviewControllerProvider.notifier);
     final review = state.review;
     final mean = review.meanConfidence;
     final text = Theme.of(context).textTheme;
+    final selecting = _selected.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(title: const Text(AppStrings.reviewTitle)),
+      appBar: selecting
+          ? AppBar(
+              leading: IconButton(
+                tooltip: AppStrings.reviewClearSelection,
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_selected.clear),
+              ),
+              title: Text(AppStrings.reviewSelected(_selected.length)),
+              actions: [
+                IconButton(
+                  key: const Key('review-selected-exclude'),
+                  tooltip: AppStrings.reviewExclude,
+                  icon: const Icon(Icons.block),
+                  onPressed: () => _bulk(() =>
+                      ctrl.setExcluded(_selectedTakes(), true)),
+                ),
+                IconButton(
+                  key: const Key('review-selected-include'),
+                  tooltip: AppStrings.reviewInclude,
+                  icon: const Icon(Icons.restore),
+                  onPressed: () => _bulk(() =>
+                      ctrl.setExcluded(_selectedTakes(), false)),
+                ),
+                IconButton(
+                  key: const Key('review-selected-delete'),
+                  tooltip: AppStrings.reviewDelete,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    if (await _confirmDelete(context, _selected.length)) {
+                      await _bulk(() => ctrl.deleteAll(_selectedTakes()));
+                    }
+                  },
+                ),
+              ],
+            )
+          : AppBar(title: const Text(AppStrings.reviewTitle)),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
           Text(AppStrings.reviewFor(state.person), style: text.titleMedium),
           const SizedBox(height: 4),
-          Text(AppStrings.reviewHelp, style: text.bodySmall),
+          Text('${AppStrings.reviewHelp} ${AppStrings.reviewSelectHint}',
+              style: text.bodySmall),
           const SizedBox(height: 8),
           SegmentedButton<GloveHand>(
             segments: const [
@@ -38,7 +99,10 @@ class DatasetReviewScreen extends ConsumerWidget {
                   label: Text(AppStrings.recordHandRight)),
             ],
             selected: {state.hand},
-            onSelectionChanged: (s) => ctrl.setHand(s.first),
+            onSelectionChanged: (s) {
+              setState(_selected.clear);
+              ctrl.setHand(s.first);
+            },
           ),
           const SizedBox(height: 12),
           if (state.loading)
@@ -58,19 +122,30 @@ class DatasetReviewScreen extends ConsumerWidget {
                         (mean * 100).round())),
                 trailing: FilledButton(
                   key: const Key('review-auto-clean'),
-                  onPressed: () => _autoClean(context, ref),
+                  onPressed: () => _autoClean(context),
                   child: const Text(AppStrings.reviewAutoClean),
                 ),
               ),
             ),
-            for (final w in review.words) _WordTile(word: w),
+            for (final w in review.words)
+              _WordTile(
+                word: w,
+                selected: _selected,
+                onToggle: _toggle,
+              ),
           ],
         ],
       ),
     );
   }
 
-  Future<void> _autoClean(BuildContext context, WidgetRef ref) async {
+  /// Runs a bulk action, then ends selection mode.
+  Future<void> _bulk(Future<void> Function() action) async {
+    await action();
+    if (mounted) setState(_selected.clear);
+  }
+
+  Future<void> _autoClean(BuildContext context) async {
     final ctrl = ref.read(datasetReviewControllerProvider.notifier);
     final before = ref.read(datasetReviewControllerProvider).review;
     final bad = before.count(TakeGrade.bad);
@@ -101,10 +176,35 @@ class DatasetReviewScreen extends ConsumerWidget {
   }
 }
 
+Future<bool> _confirmDelete(BuildContext context, int n) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(AppStrings.reviewDeleteManyTitle(n)),
+        content: const Text(AppStrings.reviewDeleteBody),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text(AppStrings.reviewCancel)),
+          FilledButton(
+              key: const Key('review-delete-confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text(AppStrings.reviewDeleteConfirm)),
+        ],
+      ),
+    ) ??
+    false;
+
 class _WordTile extends StatelessWidget {
-  const _WordTile({required this.word});
+  const _WordTile({
+    required this.word,
+    required this.selected,
+    required this.onToggle,
+  });
 
   final WordReport word;
+  final Set<String> selected;
+  final void Function(TakeReport) onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -129,16 +229,32 @@ class _WordTile extends StatelessWidget {
         ),
         title: Text(word.label),
         subtitle: Text(notes.join('\n')),
-        children: [for (final t in word.takes) _TakeTile(take: t)],
+        children: [
+          for (final t in word.takes)
+            _TakeTile(
+              take: t,
+              selecting: selected.isNotEmpty,
+              selected: selected.contains(_keyOf(t)),
+              onToggle: () => onToggle(t),
+            ),
+        ],
       ),
     );
   }
 }
 
 class _TakeTile extends ConsumerWidget {
-  const _TakeTile({required this.take});
+  const _TakeTile({
+    required this.take,
+    required this.selecting,
+    required this.selected,
+    required this.onToggle,
+  });
 
   final TakeReport take;
+  final bool selecting;
+  final bool selected;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -161,36 +277,45 @@ class _TakeTile extends ConsumerWidget {
     return ListTile(
       key: Key('review-take-${take.sessionId}-${take.takeId}'),
       dense: true,
-      leading: Icon(Icons.circle, size: 14, color: color),
+      selected: selected,
+      onLongPress: onToggle,
+      onTap: selecting ? onToggle : null,
+      leading: selecting
+          ? Icon(selected ? Icons.check_box : Icons.check_box_outline_blank)
+          : Icon(Icons.circle, size: 14, color: color),
       title: Text(AppStrings.reviewTake(take.takeId, take.rows),
           style: take.excluded
               ? const TextStyle(decoration: TextDecoration.lineThrough)
               : null),
       subtitle: Text(reasons.join(' · ')),
-      trailing: PopupMenuButton<String>(
-        onSelected: (v) async {
-          switch (v) {
-            case 'exclude':
-              await ctrl.toggleExcluded(take);
-            case 'trim':
-              await ctrl.trim(take);
-            case 'delete':
-              if (await _confirmDelete(context)) await ctrl.delete(take);
-          }
-        },
-        itemBuilder: (_) => [
-          PopupMenuItem(
-              value: 'exclude',
-              child: Text(take.excluded
-                  ? AppStrings.reviewInclude
-                  : AppStrings.reviewExclude)),
-          if (!take.trimmed && take.rows >= 5)
-            const PopupMenuItem(
-                value: 'trim', child: Text(AppStrings.reviewTrim)),
-          const PopupMenuItem(
-              value: 'delete', child: Text(AppStrings.reviewDelete)),
-        ],
-      ),
+      trailing: selecting
+          ? Icon(Icons.circle, size: 14, color: color)
+          : PopupMenuButton<String>(
+              onSelected: (v) async {
+                switch (v) {
+                  case 'exclude':
+                    await ctrl.toggleExcluded(take);
+                  case 'trim':
+                    await ctrl.trim(take);
+                  case 'delete':
+                    if (await _confirmDelete(context, 1)) {
+                      await ctrl.delete(take);
+                    }
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                    value: 'exclude',
+                    child: Text(take.excluded
+                        ? AppStrings.reviewInclude
+                        : AppStrings.reviewExclude)),
+                if (!take.trimmed && take.rows >= 5)
+                  const PopupMenuItem(
+                      value: 'trim', child: Text(AppStrings.reviewTrim)),
+                const PopupMenuItem(
+                    value: 'delete', child: Text(AppStrings.reviewDelete)),
+              ],
+            ),
     );
   }
 
@@ -205,22 +330,4 @@ class _TakeTile extends ConsumerWidget {
         TakeIssue.tooShort => AppStrings.reviewTooShort,
         TakeIssue.otherCalibration => AppStrings.reviewOtherCalibration,
       };
-
-  Future<bool> _confirmDelete(BuildContext context) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text(AppStrings.reviewDeleteTitle),
-          content: const Text(AppStrings.reviewDeleteBody),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text(AppStrings.reviewCancel)),
-            FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text(AppStrings.reviewDeleteConfirm)),
-          ],
-        ),
-      ) ??
-      false;
 }

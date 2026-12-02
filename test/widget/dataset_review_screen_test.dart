@@ -87,4 +87,45 @@ void main() {
             .readAsString()) ?? '{}') as Map;
     expect(sidecar['excluded_takes'], [99]);
   });
+
+  testWidgets('long-press selects several takes, then leaves them out',
+      (tester) async {
+    final settings = InMemorySettingsService()..participant = 'P-001';
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        gloveConnectionProvider.overrideWithValue(FakeGloveConnection()),
+        rightGloveConnectionProvider.overrideWithValue(FakeGloveConnection()),
+        settingsServiceProvider.overrideWithValue(settings),
+        calInfoCacheProvider.overrideWithValue(InMemoryCalInfoCache()),
+        datasetDirectoryProvider.overrideWithValue(Future.value(dir)),
+      ],
+      child: const MaterialApp(home: DatasetReviewScreen()),
+    ));
+    Future<void> settle(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(
+            const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+    }
+
+    await settle(() => find.text('A').evaluate().isNotEmpty);
+    await tester.tap(find.text('A'));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(const Key('review-take-S-1-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('review-take-S-1-2')));
+    await tester.pump();
+    expect(find.text(AppStrings.reviewSelected(2)), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('review-selected-exclude')));
+    await tester.pump();
+    String sidecar() => File('${dir.path}/talkhimik_L_S-1_cal13_sidecar.json')
+        .readAsStringSync();
+    await settle(() => sidecar().contains('excluded_takes') &&
+        find.text(AppStrings.reviewSelected(2)).evaluate().isEmpty);
+    expect((jsonDecode(sidecar()) as Map)['excluded_takes'], [1, 2]);
+    expect(find.text(AppStrings.reviewTitle), findsOneWidget); // back to normal
+  });
 }

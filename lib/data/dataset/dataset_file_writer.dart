@@ -47,27 +47,25 @@ class DatasetFileWriter {
     final dir = await _dirProvider();
     return _removeTakeRows(
         File('${dir.path}/${fileNameFor(session.hand, session.sessionId, session.calibrationId, sidecar: false)}'),
-        takeId);
+        {takeId});
   }
 
-  /// Review screen delete: removes the take's rows and its review marks.
-  Future<int> deleteTakeRows(ReviewSession session, int takeId) async {
+  /// Review screen delete: removes the takes' rows and their review marks.
+  Future<int> deleteTakeRows(ReviewSession session, Set<int> takes) async {
     final dir = await _dirProvider();
     final removed =
-        await _removeTakeRows(File('${dir.path}/${session.csvName}'), takeId);
+        await _removeTakeRows(File('${dir.path}/${session.csvName}'), takes);
     await _editSidecar(session.sidecarName, (j) {
-      j['excluded_takes'] = ({...session.excludedTakes}..remove(takeId))
-          .toList()
-        ..sort();
-      j['trimmed_takes'] = ({...session.trimmedTakes}..remove(takeId))
-          .toList()
-        ..sort();
+      j['excluded_takes'] =
+          (session.excludedTakes.difference(takes).toList()..sort());
+      j['trimmed_takes'] =
+          (session.trimmedTakes.difference(takes).toList()..sort());
       if (j['rows'] is int) j['rows'] = (j['rows'] as int) - removed;
     });
     return removed;
   }
 
-  Future<int> _removeTakeRows(File file, int takeId) async {
+  Future<int> _removeTakeRows(File file, Set<int> takes) async {
     if (!await file.exists()) return 0;
     final lines = await file.readAsLines();
     if (lines.isEmpty) return 0;
@@ -76,7 +74,8 @@ class DatasetFileWriter {
       lines.first,
       for (final line in lines.skip(1))
         if (line.isNotEmpty &&
-            CoverageIndexStore.splitCsv(line)[takeCol] != '$takeId')
+            !takes.contains(
+                int.tryParse(CoverageIndexStore.splitCsv(line)[takeCol])))
           line,
     ];
     final removed = lines.where((l) => l.isNotEmpty).length - kept.length;

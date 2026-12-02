@@ -438,7 +438,8 @@ Fixes: **Leave out** (sidecar `excluded_takes`, undoable; train.py's
 loader skips them and counts `excluded_takes`), **Trim** first and last
 row (CSV rewrite, once per take, `trimmed_takes`), **Delete** (rows
 removed, confirm), **Leave out bad takes** (all red, shows the confidence
-before/after). Sidecar rewrites (undo, take end) keep both review keys.
+before/after). Long-press a take to select several (tap adds or removes);
+the app bar then offers Leave out / Use again / Delete for all of them. Sidecar rewrites (undo, take end) keep both review keys.
 Sessions still recording and Both-mode sessions are not reviewed.
 
 ---
@@ -689,7 +690,15 @@ telemetry (20 Hz) ── signing hand (Settings → Recognition)
 - `talkhimik_dataset/index.json` is a derived cache (per label: takes,
   rows, hands, calibration ids, signers), rebuilt from the session CSVs
   when missing/corrupt and updated at take stop / session changes. The
-  CSV/sidecar formats are untouched.
+  CSV/sidecar formats are untouched. `by_signer` holds the same stats per
+  signer id; an older index without it is rebuilt.
+- **Show takes of** (picker above the card): Everyone (default) or one
+  person (Settings → Person names plus any signer found in the
+  recordings). Every bubble, the ready count and the totals then count
+  only that person's takes. The Dataset sessions list, Share ("Share X's
+  recordings": their CSVs + sidecars, plus index.json and words.json) and
+  Delete ("Delete all of X's recordings", confirm) follow the pick too.
+  Kept in memory only.
 - The Collect screen shows a coverage card in four collapsible sections:
   Letters (28 + REST), Words and phrases (still), Words and phrases
   (movement), Error moves. Phrases start under movement; holding one moves it
