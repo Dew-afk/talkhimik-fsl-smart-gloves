@@ -112,6 +112,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onChanged: (v) => transcriptController.setLargeText(v),
           ),
           const SizedBox(height: 16),
+          _section(context, AppStrings.guideLanguageSection),
+          Text(AppStrings.guideLanguageHelp,
+              style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            key: const Key('guide-language'),
+            segments: const [
+              ButtonSegment(
+                  value: 'en', label: Text(AppStrings.guideLanguageEnglish)),
+              ButtonSegment(
+                  value: 'fil', label: Text(AppStrings.guideLanguageFilipino)),
+            ],
+            selected: {participant.guideLanguage},
+            onSelectionChanged: (selection) =>
+                settingsController.setGuideLanguage(selection.first),
+          ),
+          const SizedBox(height: 16),
           _section(context, AppStrings.recognitionSection),
           ListTile(
             title: const Text(AppStrings.recognitionSigningHand),

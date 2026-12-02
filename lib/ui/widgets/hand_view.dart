@@ -105,6 +105,7 @@ class HandView extends StatefulWidget {
     this.compact = false,
     this.ghost,
     this.highlightFinger,
+    this.size,
   });
 
   /// Latest pose from telemetry (the view animates toward it).
@@ -131,6 +132,10 @@ class HandView extends StatefulWidget {
 
   /// Finger being calibrated: highlighted, and the [ghost] shows only it.
   final int? highlightFinger;
+
+  /// Stage side in dp; null = the default (100 compact, 220 full). Used by
+  /// the calibration screen's side-by-side demo / live pair.
+  final double? size;
 
   @override
   State<HandView> createState() => _HandViewState();
@@ -217,7 +222,7 @@ class _HandViewState extends State<HandView>
     final scheme = Theme.of(context).colorScheme;
     final tokens = Theme.of(context).extension<TalkhimikTokens>() ??
         TalkhimikTokens.light;
-    final side = widget.compact ? 100.0 : 220.0;
+    final side = widget.size ?? (widget.compact ? 100.0 : 220.0);
     Widget stage = AnimatedOpacity(
       opacity: widget.stale ? 0.4 : 1,
       duration: TalkhimikMotion.of(context)

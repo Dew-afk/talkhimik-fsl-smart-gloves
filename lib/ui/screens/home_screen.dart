@@ -10,6 +10,7 @@ import '../../data/glove/mock_glove_connection.dart';
 import '../../domain/models/telemetry_packet.dart';
 import '../widgets/anim.dart';
 import '../widgets/diagonal_slab.dart';
+import '../widgets/get_started_tour.dart';
 import '../widgets/device_status_bar.dart';
 import '../widgets/hand_view.dart';
 import '../widgets/reply_panel.dart';
@@ -30,6 +31,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    // First launch: open the Get started tour once (it marks itself seen).
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final seen = await ref.read(settingsServiceProvider).getStartedSeen();
+      if (!seen && mounted) await showGetStartedTour(context, ref);
+    });
     // Demo convenience: on dev platforms the mock glove auto-connects so
     // the transcript is one tap away; a saved startup scenario then starts
     // running. NEVER on a phone: the mock must not start itself there even
@@ -65,7 +71,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppStrings.appTitle),
-        // ≤ 2 actions: Live preview shortcut + Settings (step 4 nav).
+        // 3 actions: Live preview shortcut, Settings, and (rightmost) the
+        // Get started guide — the help button the guide's last stop
+        // points at, so first-time users can always find it again.
         actions: [
           IconButton(
             tooltip: AppStrings.liveTitle,
@@ -73,9 +81,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onPressed: () => Navigator.of(context).pushNamed('/live'),
           ),
           IconButton(
+            key: GuideTargets.settings,
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).pushNamed('/settings'),
+          ),
+          IconButton(
+            key: GuideTargets.help,
+            tooltip: GuideText.of(ref.watch(settingsControllerProvider
+                    .select((s) => s.guideLanguage)))
+                .helpTooltip,
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => showGetStartedTour(context, ref),
           ),
         ],
       ),
@@ -88,7 +105,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: DeviceStatusBar(),
+                  child: KeyedSubtree(
+                      key: GuideTargets.status, child: DeviceStatusBar()),
                 ),
                 // Compact live-hand preview card: the signature feature on
                 // the main screen (glass, tap → Live). Hidden on very
@@ -207,7 +225,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ],
                             ),
                           ),
-                          Expanded(child: TranscriptView()),
+                          Expanded(
+                            child: KeyedSubtree(
+                              key: GuideTargets.transcript,
+                              child: TranscriptView(),
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -222,6 +245,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // when connected it settles into a quiet "Listening" pill
                 // (no new behavior — existing connect actions only).
                 Padding(
+                  key: GuideTargets.connect,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: phase == GloveConnectionPhase.ready
                       ? FilledButton.icon(

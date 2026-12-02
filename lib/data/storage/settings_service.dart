@@ -64,6 +64,16 @@ abstract interface class SettingsService {
   /// null = none saved (null also deletes it).
   Future<String?> personCalibration(String person, String hand);
   Future<void> setPersonCalibration(String person, String hand, String? json);
+
+  /// Language of the Get started tour and calibration tips: 'en' (default)
+  /// or 'fil'. Separate from the speech [outputLanguage].
+  Future<String> guideLanguage();
+  Future<void> setGuideLanguage(String value);
+
+  /// True once the Get started tour was finished or skipped; it then never
+  /// opens by itself again (the Home ? button still opens it).
+  Future<bool> getStartedSeen();
+  Future<void> setGetStartedSeen(bool value);
 }
 
 /// shared_preferences implementation (Windows/web/Android all supported).
@@ -88,6 +98,8 @@ class SharedPrefsSettingsService implements SettingsService {
   static const _kStillPhrases = 'settings.stillPhrases';
   static const _kCustomWords = 'settings.customWords';
   static const _kPeople = 'settings.people';
+  static const _kGuideLanguage = 'settings.guideLanguage';
+  static const _kGetStartedSeen = 'settings.getStartedSeen';
   static String _kPersonCal(String person, String hand) =>
       'settings.personCal.$hand.$person';
 
@@ -220,4 +232,20 @@ class SharedPrefsSettingsService implements SettingsService {
       json == null
           ? _prefs.remove(_kPersonCal(person, hand))
           : _prefs.setString(_kPersonCal(person, hand), json);
+
+  @override
+  Future<String> guideLanguage() async =>
+      await _prefs.getString(_kGuideLanguage) ?? 'en';
+
+  @override
+  Future<void> setGuideLanguage(String value) =>
+      _prefs.setString(_kGuideLanguage, value);
+
+  @override
+  Future<bool> getStartedSeen() async =>
+      await _prefs.getBool(_kGetStartedSeen) ?? false;
+
+  @override
+  Future<void> setGetStartedSeen(bool value) =>
+      _prefs.setBool(_kGetStartedSeen, value);
 }

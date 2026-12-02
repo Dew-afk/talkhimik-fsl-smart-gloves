@@ -16,6 +16,7 @@ class SettingsState {
     this.demoScenario,
     this.signingHand = 'auto',
     this.phoneRecognitionEnabled = true,
+    this.guideLanguage = 'en',
     this.loaded = false,
   });
 
@@ -31,6 +32,9 @@ class SettingsState {
   /// Developer toggle: phone-side recognition (default ON).
   final bool phoneRecognitionEnabled;
 
+  /// 'en' | 'fil' — Get started tour and calibration tips (not speech).
+  final String guideLanguage;
+
   final bool loaded;
 
   SettingsState copyWith({
@@ -41,6 +45,7 @@ class SettingsState {
     String? demoScenario,
     String? signingHand,
     bool? phoneRecognitionEnabled,
+    String? guideLanguage,
     bool? loaded,
   }) =>
       SettingsState(
@@ -52,6 +57,7 @@ class SettingsState {
         signingHand: signingHand ?? this.signingHand,
         phoneRecognitionEnabled:
             phoneRecognitionEnabled ?? this.phoneRecognitionEnabled,
+        guideLanguage: guideLanguage ?? this.guideLanguage,
         loaded: loaded ?? this.loaded,
       );
 }
@@ -70,6 +76,7 @@ class SettingsController extends Notifier<SettingsState> {
       demoScenario: await settings.demoScenario(),
       signingHand: await settings.signingHand(),
       phoneRecognitionEnabled: await settings.phoneRecognitionEnabled(),
+      guideLanguage: await settings.guideLanguage(),
       loaded: true,
     );
   }
@@ -111,6 +118,11 @@ class SettingsController extends Notifier<SettingsState> {
         .read(settingsServiceProvider)
         .setPhoneRecognitionEnabled(value);
     state = state.copyWith(phoneRecognitionEnabled: value);
+  }
+
+  Future<void> setGuideLanguage(String value) async {
+    await ref.read(settingsServiceProvider).setGuideLanguage(value);
+    state = state.copyWith(guideLanguage: value);
   }
 }
 

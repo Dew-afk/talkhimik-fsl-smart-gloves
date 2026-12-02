@@ -258,6 +258,34 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 - Cancel (0x04) keeps the previous profile. Summary: per-finger
   valid/weak/flat Ω/90° Ω/span + header (cal_id, fw, R_DIV).
 
+### Visual guide (demo hand beside your hand)
+
+- Each instruction shows a **"Do this" demo card** (left) beside the
+  live **"Your hand"** card (right; the existing ghost hand: telemetry +
+  target ghost + highlighted finger, keys `guide-hand-<hand>`). Same size,
+  angle, handedness and highlighted finger. The instruction prompt is the
+  demo card's title; a one-line plain tip sits under the demo hand.
+- `lib/ui/widgets/calibration_demo.dart`: `CalibrationDemo` (own
+  `AnimationController`, never reads the glove) and `GuidePair` (side by
+  side; stacks, demo on top, when a hand would be < 110 dp or text scale
+  > 1.6; hand capped at 150 dp so Capture/Cancel fit a 360×640 screen).
+- Poses: step 0 relax-flat; odd steps the finger lifts then lies straight;
+  even steps it bends to 90° and holds (held longer after error 3, tip
+  "Bend it more"). Motion sensor card: stillness (still on a table), Pose 1
+  (level), Pose 2 (fingers up) — `mountDemoAction()` follows the pending
+  command, else the next pose after the last success.
+- The demo plays **3 cycles, then holds the target** with a Replay button
+  (finite, like `HandView`'s ticker: screens and tests settle). Reduce
+  motion: the target pose only, no Replay.
+- **Capture glow** (`_CaptureButton`): blue with a soft glow when step ≥ 1,
+  nothing is capturing, frames are fresh, and the current finger's raw ADC
+  spread over the last 500 ms is ≤ 40 counts (≥ 4 frames; `isSteady`,
+  `steadyMaxSpread` — a first guess, tune on the gloves). Otherwise the
+  usual grey. **A hint only: tapping works as before**; the glove still
+  judges every capture.
+- Tips and labels follow **Settings → Guide language** (English / Filipino);
+  the protocol prompts stay as they were.
+
 ### People sharing the gloves (Settings → Person)
 
 - A list of people (IDs or nicknames: 1–24 of A–Z a–z 0–9 - _, unique
@@ -301,6 +329,26 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 - fw 1.2.0 gloves (5-byte STATUS, no mount id) show an update note instead
   of the buttons. A note reminds the user to restart the glove after
   changing its hand.
+
+### Get started tour (first launch + Home "?")
+
+- Coach marks on the real Home screen (`lib/ui/widgets/get_started_tour.dart`):
+  the screen dims, a ring highlights the real widget, and a bubble explains
+  it with Back / Next / Skip ("n of 8"). Stops: welcome, charge + switch
+  on, Connect gloves, status pill, Settings (Person, guide language), the
+  More tab (Calibration), transcript, the "?" button. A stop whose widget
+  is not on screen shows a centered card. The screen underneath cannot be
+  tapped during the tour.
+- Targets are `GuideTargets` GlobalKeys on the Home widgets and the
+  shell's More tab. The tour is a transparent route, so system back skips.
+- Opens once on first launch (`settings.getStartedSeen`, set on Done,
+  Skip or back); the rightmost Home AppBar button (`?`) reopens it.
+- Text: `GuideText` in `app_strings.dart`, English or Filipino per
+  `settings.guideLanguage` (Settings → Accessibility → Guide language;
+  separate from the speech language). The Filipino wording still needs a
+  native-speaker check.
+- The in-memory test settings default `getStartedSeen` to **true** so the
+  tour never covers other widget tests; tour tests set it false.
 
 ---
 
