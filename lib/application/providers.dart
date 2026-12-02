@@ -26,6 +26,7 @@ import 'calibration_controller.dart';
 import 'coverage_controller.dart';
 import 'custom_words_controller.dart';
 import 'dataset_recorder_controller.dart';
+import 'dataset_review_controller.dart';
 import 'export_controller.dart';
 import 'glove_controller.dart';
 import 'live_controller.dart';
@@ -225,6 +226,10 @@ final coverageControllerProvider =
 final datasetRecorderControllerProvider =
     NotifierProvider<DatasetRecorderController, RecorderState>(
         DatasetRecorderController.new);
+
+final datasetReviewControllerProvider =
+    NotifierProvider.autoDispose<DatasetReviewController, DatasetReviewState>(
+        DatasetReviewController.new);
 
 final mountCalibrationControllerProvider =
     NotifierProvider<MountCalibrationController, MountCalibrationState>(

@@ -1,0 +1,90 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:talkhimik_app/application/providers.dart';
+import 'package:talkhimik_app/core/strings/app_strings.dart';
+import 'package:talkhimik_app/ui/screens/dataset_review_screen.dart';
+
+import '../helpers/fake_glove_connection.dart';
+import '../helpers/in_memory_calinfo_cache.dart';
+import '../helpers/in_memory_settings_service.dart';
+
+void main() {
+  late Directory dir;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('talkhimik_review_screen');
+    // 6 good A takes (fist), 6 good B takes (flat), and take 99: a flat
+    // hand recorded as A.
+    final lines = [
+      'timestamp_ms,session_id,signer_id,hand,calibration_id,label,take_id,'
+          'ang_thumb,ang_pointer,ang_middle,ang_ring,ang_pinky,'
+          'roll,pitch,yaw,quality_flag',
+    ];
+    var ts = 0;
+    void add(String label, int take, String angles) {
+      for (var i = 0; i < 5; i++) {
+        lines.add('${ts += 200},S-1,P-001,L,13,$label,$take,$angles,0,60,0,31');
+      }
+    }
+
+    for (var t = 1; t <= 6; t++) {
+      add('A', t, '10,90,90,90,90');
+      add('B', t + 10, '80,0,0,0,0');
+    }
+    add('A', 99, '80,0,0,0,0');
+    await File('${dir.path}/talkhimik_L_S-1_cal13.csv')
+        .writeAsString(lines.join('\r\n'));
+    await File('${dir.path}/talkhimik_L_S-1_cal13_sidecar.json')
+        .writeAsString(jsonEncode({
+      'session_id': 'S-1', 'signer_id': 'P-001', 'hand': 'L',
+      'calibration_id': 13, 'rows': lines.length - 1, 'dropped_frames': 0,
+    }));
+  });
+
+  tearDown(() async {
+    if (await dir.exists()) await dir.delete(recursive: true);
+  });
+
+  testWidgets('grades takes and leaves out the bad one', (tester) async {
+    final settings = InMemorySettingsService()..participant = 'P-001';
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        gloveConnectionProvider.overrideWithValue(FakeGloveConnection()),
+        rightGloveConnectionProvider.overrideWithValue(FakeGloveConnection()),
+        settingsServiceProvider.overrideWithValue(settings),
+        calInfoCacheProvider.overrideWithValue(InMemoryCalInfoCache()),
+        datasetDirectoryProvider.overrideWithValue(Future.value(dir)),
+      ],
+      child: const MaterialApp(home: DatasetReviewScreen()),
+    ));
+    Future<void> settle(Finder until) async {
+      // File I/O runs in real time: pump until [until] shows up.
+      for (var i = 0; i < 100; i++) {
+        await tester.runAsync(() => Future<void>.delayed(
+            const Duration(milliseconds: 50)));
+        await tester.pump();
+        if (until.evaluate().isNotEmpty) return;
+      }
+    }
+
+    final before = find.text(AppStrings.reviewSummary(12, 0, 1));
+    await settle(before);
+    expect(before, findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('review-auto-clean')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AppStrings.reviewConfirm));
+    await tester.pump();
+    final after = find.text(AppStrings.reviewSummary(12, 0, 0));
+    await settle(after);
+    expect(after, findsOneWidget);
+    final sidecar = jsonDecode(await tester.runAsync(() =>
+        File('${dir.path}/talkhimik_L_S-1_cal13_sidecar.json')
+            .readAsString()) ?? '{}') as Map;
+    expect(sidecar['excluded_takes'], [99]);
+  });
+}

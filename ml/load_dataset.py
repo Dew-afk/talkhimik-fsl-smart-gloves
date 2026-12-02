@@ -13,6 +13,8 @@ Rules (all reported, none silent):
   * two-handed sessions (sidecar two_hand: true, the app's Both mode) are
     EXCLUDED: the one-hand models cannot learn half a sign. two_hand=True
     returns ONLY those, with timestamp_ms as "ts" (train.pair_two_hand)
+  * takes listed in the sidecar's `excluded_takes` (the app's Review
+    screen "Leave out") are skipped and counted
   * labels with fewer than MIN_TAKES takes are dropped and reported
   * the special REST label `_rest` is kept as a normal class
   * other labels starting with `_` (`_wrong_<word>`, `_random`) are wrong
@@ -74,7 +76,7 @@ def load_dataset(input_dir, wrong_moves=False, two_hand=False):
         "missing_columns": [], "invalid_finger_sessions": [],
         "bad_quality_rows_dropped": 0, "labels_skipped": sorted(SKIP_LABELS),
         "low_take_labels_dropped": {}, "rows_total": 0,
-        "two_hand_sessions_skipped": [],
+        "two_hand_sessions_skipped": [], "excluded_takes": 0,
     }
     deleted = {w["label"] for w in load_words(input_dir)["words"]
                if w.get("deleted")}
@@ -127,7 +129,11 @@ def load_dataset(input_dir, wrong_moves=False, two_hand=False):
             block = finger_blocks.get(f) or {}
             if block.get("valid"):
                 valid_mask |= 1 << i
+        excluded = {str(t) for t in sidecar.get("excluded_takes") or []}
+        report["excluded_takes"] += len(excluded)
         for r in table:
+            if str(r.get("take_id")) in excluded:
+                continue
             label = (r.get("label") or "").strip()
             if label in SKIP_LABELS:
                 continue  # skipped silently per-spec, counted as labels_skipped

@@ -168,7 +168,8 @@ int _parseInt(String s) {
 
 /// `ml/load_dataset.py` rules: sidecar required, calibration ids must match,
 /// all five fingers present, bad-quality rows dropped, wrong moves and
-/// deleted words skipped, labels with fewer than 5 takes dropped.
+/// deleted words skipped, takes left out in Review (sidecar
+/// `excluded_takes`) skipped, labels with fewer than 5 takes dropped.
 /// [twoHand] returns only Both-mode sessions (with timestamps).
 List<TrainRow> loadRows(List<DatasetFile> files,
     {bool twoHand = false, Set<String> deleted = const {}}) {
@@ -201,9 +202,13 @@ List<TrainRow> loadRows(List<DatasetFile> files,
     }
     final first = CoverageIndexStore.splitCsv(lines[1]);
     if (first[at('calibration_id')] != '${sidecar['calibration_id']}') continue;
+    final excluded = {
+      for (final t in (sidecar['excluded_takes'] as List?) ?? const []) '$t',
+    };
     for (final line in lines.skip(1)) {
       final r = CoverageIndexStore.splitCsv(line);
       if (r.length < header.length) continue;
+      if (excluded.contains(r[at('take_id')])) continue;
       final label = r[at('label')].trim();
       if (label.isEmpty || (label.startsWith('_') && label != restLabel)) {
         continue;

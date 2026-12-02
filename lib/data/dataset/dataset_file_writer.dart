@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../core/utils/csv_exporter.dart';
+import '../../domain/dataset/take_review.dart';
 import '../../domain/models/calibration_table.dart';
 import '../../domain/models/dataset_row.dart';
 import '../../domain/models/dataset_session.dart';
@@ -44,8 +45,29 @@ class DatasetFileWriter {
   /// returns how many rows were removed.
   Future<int> removeTake(DatasetSession session, int takeId) async {
     final dir = await _dirProvider();
-    final file = File(
-        '${dir.path}/${fileNameFor(session.hand, session.sessionId, session.calibrationId, sidecar: false)}');
+    return _removeTakeRows(
+        File('${dir.path}/${fileNameFor(session.hand, session.sessionId, session.calibrationId, sidecar: false)}'),
+        takeId);
+  }
+
+  /// Review screen delete: removes the take's rows and its review marks.
+  Future<int> deleteTakeRows(ReviewSession session, int takeId) async {
+    final dir = await _dirProvider();
+    final removed =
+        await _removeTakeRows(File('${dir.path}/${session.csvName}'), takeId);
+    await _editSidecar(session.sidecarName, (j) {
+      j['excluded_takes'] = ({...session.excludedTakes}..remove(takeId))
+          .toList()
+        ..sort();
+      j['trimmed_takes'] = ({...session.trimmedTakes}..remove(takeId))
+          .toList()
+        ..sort();
+      if (j['rows'] is int) j['rows'] = (j['rows'] as int) - removed;
+    });
+    return removed;
+  }
+
+  Future<int> _removeTakeRows(File file, int takeId) async {
     if (!await file.exists()) return 0;
     final lines = await file.readAsLines();
     if (lines.isEmpty) return 0;
@@ -62,12 +84,125 @@ class DatasetFileWriter {
     return removed;
   }
 
-  /// Finalizes the sidecar JSON with the final counters.
+  /// Finalizes the sidecar JSON with the final counters. Review edits
+  /// (left-out and trimmed takes) already in the file are kept.
   Future<void> closeSession(DatasetSession session) async {
     final dir = await _dirProvider();
     final file = File(
         '${dir.path}/${fileNameFor(session.hand, session.sessionId, session.calibrationId, sidecar: true)}');
-    await file.writeAsString(jsonEncode(_sidecar(session)));
+    final json = _sidecar(session);
+    if (await file.exists()) {
+      try {
+        final old = jsonDecode(await file.readAsString()) as Map;
+        for (final k in _reviewKeys) {
+          if (old[k] != null) json[k] = old[k];
+        }
+      } catch (_) {
+        // Corrupt old sidecar: the new one replaces it.
+      }
+    }
+    await file.writeAsString(jsonEncode(json));
+  }
+
+  /// Sidecar keys written by the Review screen; train.py reads
+  /// `excluded_takes` and skips those takes.
+  static const _reviewKeys = ['excluded_takes', 'trimmed_takes'];
+
+  /// Finished sessions with their rows, for the Review screen. Sessions
+  /// whose files cannot be read are skipped.
+  Future<List<ReviewSession>> readReviewSessions() async {
+    final out = <ReviewSession>[];
+    for (final s in await listSessions()) {
+      try {
+        final dir = await _dirProvider();
+        final sidecar = jsonDecode(
+                await File('${dir.path}/${s.sidecarName}').readAsString())
+            as Map<String, Object?>;
+        final lines = (await File('${dir.path}/${s.csvName}').readAsLines())
+            .where((l) => l.isNotEmpty)
+            .toList();
+        if (lines.length < 2) continue;
+        final h = CoverageIndexStore.splitCsv(lines.first);
+        int col(String name) => h.indexOf(name);
+        final ang = [for (final f in fingerNames) col('ang_$f')];
+        final (label, take, ts, cal, roll, pitch) = (col('label'),
+            col('take_id'), col('timestamp_ms'), col('calibration_id'),
+            col('roll'), col('pitch'));
+        final rows = <ReviewRow>[];
+        for (final line in lines.skip(1)) {
+          final c = CoverageIndexStore.splitCsv(line);
+          rows.add(ReviewRow(
+            label: c[label],
+            takeId: int.parse(c[take]),
+            timestampMs: int.parse(c[ts]),
+            calibrationId: int.parse(c[cal]),
+            // shortcut: an invalid finger (no column) reads 0, upgrade if
+            // sessions with missing fingers need reviewing.
+            angles: [for (final i in ang) i < 0 ? 0.0 : double.parse(c[i])],
+            rollDeg: double.parse(c[roll]),
+            pitchDeg: double.parse(c[pitch]),
+          ));
+        }
+        Set<int> ints(Object? v) =>
+            {for (final x in (v as List?) ?? const []) x as int};
+        out.add(ReviewSession(
+          sessionId: s.sessionId,
+          csvName: s.csvName,
+          sidecarName: s.sidecarName,
+          hand: s.hand,
+          signerId: s.signerId,
+          twoHand: sidecar['two_hand'] == true,
+          excludedTakes: ints(sidecar['excluded_takes']),
+          trimmedTakes: ints(sidecar['trimmed_takes']),
+          rows: rows,
+        ));
+      } catch (_) {
+        // Unreadable session: leave it out of the review.
+      }
+    }
+    return out;
+  }
+
+  /// Saves which takes training leaves out (undoable; nothing deleted).
+  Future<void> setExcludedTakes(String sidecarName, Set<int> takes) =>
+      _editSidecar(sidecarName,
+          (j) => j['excluded_takes'] = (takes.toList()..sort()));
+
+  /// Drops the first and last row of [takeId] (the move into and out of
+  /// the sign), once per take. Returns the rows removed.
+  Future<int> trimTake(ReviewSession session, int takeId) async {
+    if (session.trimmedTakes.contains(takeId)) return 0;
+    final dir = await _dirProvider();
+    final file = File('${dir.path}/${session.csvName}');
+    final lines =
+        (await file.readAsLines()).where((l) => l.isNotEmpty).toList();
+    final takeCol = CoverageIndexStore.splitCsv(lines.first).indexOf('take_id');
+    final idx = [
+      for (var i = 1; i < lines.length; i++)
+        if (CoverageIndexStore.splitCsv(lines[i])[takeCol] == '$takeId') i,
+    ];
+    if (idx.length < 5) return 0; // too short to lose two rows
+    final drop = {idx.first, idx.last};
+    final kept = [
+      for (var i = 0; i < lines.length; i++)
+        if (!drop.contains(i)) lines[i],
+    ];
+    await file.writeAsString('${kept.join('\r\n')}\r\n');
+    await _editSidecar(session.sidecarName, (j) {
+      j['trimmed_takes'] = ({...session.trimmedTakes, takeId}.toList()
+        ..sort());
+      if (j['rows'] is int) j['rows'] = (j['rows'] as int) - 2;
+    });
+    return 2;
+  }
+
+  Future<void> _editSidecar(
+      String sidecarName, void Function(Map<String, Object?>) edit) async {
+    final dir = await _dirProvider();
+    final file = File('${dir.path}/$sidecarName');
+    final json = jsonDecode(await file.readAsString()) as Map<String, Object?>;
+    edit(json);
+    await file.writeAsString(jsonEncode(json));
   }
 
   Future<void> deleteSession(DatasetSessionSummary summary) async {
@@ -221,7 +356,7 @@ class DatasetFileWriter {
     ];
   }
 
-  Map<String, Object?> _sidecar(DatasetSession session) => {
+  Map<String, Object?> _sidecar(DatasetSession session) => <String, Object?>{
         'session_id': session.sessionId,
         'signer_id': session.signerId,
         'hand': session.handTag,
