@@ -104,6 +104,27 @@ def main():
                        takes_per_session=2, hands=("L", "R"),
                        bad_row_every=17)
 
+        # takes left out in the app's Review screen -> skipped + counted
+        side = next(os.path.join(data_dir, f) for f in sorted(os.listdir(data_dir))
+                    if f.endswith("_sidecar.json"))
+        csv_path = side.replace("_sidecar.json", ".csv")
+        with open(side, encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["excluded_takes"] = [1]
+        with open(side, "w", encoding="utf-8") as f:
+            json.dump(meta, f)
+        session = meta["session_id"]
+        rows_ex, rep_ex = load_dataset.load_dataset(data_dir)
+        assert rep_ex["excluded_takes"] == 1
+        assert not any(r["session"] == session and r["take"] == 1
+                       for r in rows_ex), "excluded take was loaded"
+        assert any(r["session"] == session for r in rows_ex), \
+            "the session's other takes must stay"
+        del meta["excluded_takes"]
+        with open(side, "w", encoding="utf-8") as f:
+            json.dump(meta, f)
+        assert os.path.exists(csv_path)
+
         # session with a missing ang column -> excluded + reported
         broken = os.path.join(data_dir, "talkhimik_L_S-broken_cal3.csv")
         with open(broken, "w", encoding="utf-8") as f:

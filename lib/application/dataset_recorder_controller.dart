@@ -489,6 +489,12 @@ class DatasetRecorderController extends Notifier<RecorderState> {
     await _loadSessions();
   }
 
+  /// The Review screen changed rows on disk: rebuild coverage and the list.
+  Future<void> filesEdited() async {
+    state = state.copyWith(revision: state.revision + 1);
+    await _loadSessions();
+  }
+
   RecorderState _withUndo(RecorderState s) => s.copyWith(
       undoLabel: _undo.isEmpty ? '' : _undo.last.label,
       undoMore: _undo.isEmpty ? 0 : _undo.length - 1);

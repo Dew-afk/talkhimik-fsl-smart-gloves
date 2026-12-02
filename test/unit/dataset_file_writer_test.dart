@@ -100,6 +100,20 @@ void main() {
     expect(await writer.recoverSidecars(), 0); // idempotent
   });
 
+  test('rewriting a sidecar (undo) keeps the Review marks',
+      () async {
+    final s = session();
+    await writer.openSession(s);
+    await writer.appendRow(s, row());
+    await writer.closeSession(s);
+    final listed = (await writer.listSessions()).single;
+    await writer.setExcludedTakes(listed.sidecarName, {1});
+    await writer.closeSession(s);
+    final sidecar = jsonDecode(
+        await File('${dir.path}/${listed.sidecarName}').readAsString()) as Map;
+    expect(sidecar['excluded_takes'], [1]);
+  });
+
   test('deleteAll removes every dataset file', () async {
     final s = session();
     await writer.openSession(s);

@@ -469,6 +469,16 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
                     color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const Key('review-button'),
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text(AppStrings.reviewOpen),
+            onPressed: state.sessions.isEmpty ||
+                    state.phase == RecordingPhase.recording
+                ? null
+                : () => Navigator.of(context).pushNamed('/review'),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             key: const Key('share-all-button'),
             icon: const Icon(Icons.ios_share),

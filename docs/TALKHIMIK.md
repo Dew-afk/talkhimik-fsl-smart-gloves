@@ -414,6 +414,33 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 - Rows are appended as recorded (crash-safe); sessions list newest first
   with size, Share (`share_plus`) and Delete.
 
+### Review recordings (`/review`, Collect → Review recordings)
+
+Grades the active person's finished one-hand takes for one glove before
+training (`domain/dataset/take_review.dart`, pure Dart). Per take:
+
+| Check | Flag |
+|---|---|
+| Confidence: leave-one-take-out nearest-shape score (5 median angles + world-up wrist, scaled by in-word spread) | another word wins = bad; own word < 80% = check |
+| Finger shape vs the word's median | > 3x the word's usual deviation (min 4°) = bad |
+| Wrist (up vector angle) vs the word's | > 3x usual (min 8°) = check |
+| Wobble (mean finger SD), still signs only | > 6° = check |
+| Gaps > 400 ms inside the take | check (loose wire / link) |
+| < 3 rows | bad |
+| Calibration differs from the word's usual | check |
+
+Per word: good/used takes, "record N more" under 10, moving sign (up
+spread >= 10° or J/Z, as train.py), the closest word, and "almost the
+same" when every finger is within 10° and the wrist within 20° (U/V,
+G/T). The confidence is a guide, not the trained model's accuracy.
+
+Fixes: **Leave out** (sidecar `excluded_takes`, undoable; train.py's
+loader skips them and counts `excluded_takes`), **Trim** first and last
+row (CSV rewrite, once per take, `trimmed_takes`), **Delete** (rows
+removed, confirm), **Leave out bad takes** (all red, shows the confidence
+before/after). Sidecar rewrites (undo, take end) keep both review keys.
+Sessions still recording and Both-mode sessions are not reviewed.
+
 ---
 
 ## 7. Persistence & settings

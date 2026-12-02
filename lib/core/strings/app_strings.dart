@@ -250,6 +250,57 @@ class AppStrings {
       'This cannot be reversed.';
   static const datasetUndoConfirm = 'Remove';
   static const datasetUndoKeep = 'Keep it';
+  static const reviewOpen = 'Review recordings';
+  static const reviewTitle = 'Review recordings';
+  static String reviewFor(String person) =>
+      person.isEmpty ? 'Everyone\'s recordings' : 'Recordings of $person';
+  static const reviewHelp =
+      'Each take is checked before training. Green is good, yellow is worth '
+      'a look, red will likely confuse the model. Left-out takes stay on '
+      'the phone but are not trained on.';
+  static const reviewNoData =
+      'No finished recordings for this glove yet. Record some takes first.';
+  static String reviewSummary(int good, int check, int bad) =>
+      '$good good · $check to check · $bad bad';
+  static String reviewMeanConfidence(int pct) => 'Average confidence $pct%';
+  static const reviewAutoClean = 'Leave out bad takes';
+  static const reviewAutoCleanTitle = 'Leave out every bad take?';
+  static String reviewAutoCleanBody(int takes, int before, int after) =>
+      '$takes takes will be left out of training. Average confidence goes '
+      'from $before% to $after%. You can put any of them back later.';
+  static const reviewAutoCleanNothing = 'No bad takes to leave out.';
+  static const reviewConfirm = 'Leave out';
+  static const reviewCancel = 'Cancel';
+  static String reviewWordLine(int good, int used, int total) =>
+      used == total
+          ? '$good of $total takes good'
+          : '$good of $used takes good · ${total - used} left out';
+  static String reviewNeedMore(int n) => 'Record $n more takes';
+  static String reviewLooksLike(String word) => 'Closest word: $word';
+  static String reviewVeryClose(String word) =>
+      'Almost the same as $word to the glove: they may get mixed up';
+  static const reviewMoving = 'Moving sign';
+  static String reviewTake(int id, int rows) => 'Take $id · $rows rows';
+  static String reviewSure(int pct) => '$pct% sure';
+  static String reviewLooksLikeOther(String word) => 'Looks like $word';
+  static const reviewUnsure = 'Not clearly this word';
+  static const reviewShapeOff = 'Finger shape far from the usual';
+  static const reviewWristOff = 'Wrist angle far from the usual';
+  static const reviewWobbly = 'Fingers moved during the take';
+  static const reviewDropouts = 'Frames missing (loose wire or weak link)';
+  static const reviewTooShort = 'Too short';
+  static const reviewOtherCalibration = 'Recorded with another calibration';
+  static const reviewLeftOut = 'Left out';
+  static const reviewTrimmed = 'Edges trimmed';
+  static const reviewExclude = 'Leave out of training';
+  static const reviewInclude = 'Use for training again';
+  static const reviewTrim = 'Trim first and last row';
+  static const reviewDelete = 'Delete take';
+  static const reviewDeleteTitle = 'Delete this take?';
+  static const reviewDeleteBody =
+      'Its rows are removed from the recording. This cannot be reversed. '
+      'Leaving it out instead keeps it.';
+  static const reviewDeleteConfirm = 'Delete';
   static const datasetResetAll = 'Delete all recordings';
   static const datasetResetTitle = 'Delete all recordings?';
   static const datasetResetBody =

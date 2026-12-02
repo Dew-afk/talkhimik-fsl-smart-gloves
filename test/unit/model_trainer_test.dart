@@ -92,6 +92,15 @@ void main() {
       expect(loadRows([(csv: f.csv, sidecar: _sidecar(cal: 9))]), isEmpty);
     });
 
+    test('takes left out in Review are skipped', () {
+      final f = _session('S1', {'A': [0, 0, 0, 0, 0]}, takes: 6);
+      final side = jsonDecode(f.sidecar) as Map<String, Object?>
+        ..['excluded_takes'] = [0];
+      final rows = loadRows([(csv: f.csv, sidecar: jsonEncode(side))]);
+      expect(rows.any((r) => r.take == 0), isFalse);
+      expect(rows.length, 5 * 8);
+    });
+
     test('deleted custom words are skipped', () {
       final f = _session('S1', {'Kape': [0, 0, 0, 0, 0]}, takes: 5);
       expect(loadRows([f], deleted: {'Kape'}), isEmpty);
