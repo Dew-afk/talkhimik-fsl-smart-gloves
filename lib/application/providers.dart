@@ -11,6 +11,7 @@ import '../data/glove/glove_connection.dart';
 import '../data/glove/glove_connection_factory.dart';
 import '../data/glove/mock_glove_connection.dart';
 import '../data/model/model_asset_loader.dart';
+import '../data/model/trained_model_store.dart';
 import '../data/storage/calinfo_cache.dart';
 import '../data/storage/settings_service.dart';
 import '../data/tts/flutter_tts_service.dart';
@@ -28,6 +29,7 @@ import 'dataset_recorder_controller.dart';
 import 'export_controller.dart';
 import 'glove_controller.dart';
 import 'live_controller.dart';
+import 'model_training_controller.dart';
 import 'mount_calibration_controller.dart';
 import 'people_controller.dart';
 import 'recognition_controller.dart';
@@ -128,18 +130,40 @@ final recognitionEventBusProvider =
 /// threshold rules, and the app works with no model present.
 /// The active person's own model (`assets/models/<person>/`) wins over the
 /// shared one.
-final modelBundleProvider = FutureProvider<ModelBundle?>((ref) =>
-    ModelAssetLoader().loadFor(
-        ref.watch(peopleControllerProvider.select((s) => s.active)),
-        ModelAssetLoader.labelsPath,
-        ModelAssetLoader.weightsPath));
+/// A model trained on this phone (Record → Train) wins over both.
+final modelBundleProvider = FutureProvider<ModelBundle?>((ref) async {
+  final person = ref.watch(peopleControllerProvider.select((s) => s.active));
+  ref.watch(modelTrainingControllerProvider.select((s) => s.revision));
+  return await ref
+          .read(trainedModelStoreProvider)
+          .load(person, TrainedModelStore.oneHand) ??
+      await ModelAssetLoader().loadFor(person, ModelAssetLoader.labelsPath,
+          ModelAssetLoader.weightsPath);
+});
 
 /// The two-hand model (null until one is trained from Both recordings).
-final twoHandModelBundleProvider = FutureProvider<ModelBundle?>((ref) =>
-    ModelAssetLoader().loadFor(
-        ref.watch(peopleControllerProvider.select((s) => s.active)),
-        ModelAssetLoader.twoLabelsPath,
-        ModelAssetLoader.twoWeightsPath));
+final twoHandModelBundleProvider = FutureProvider<ModelBundle?>((ref) async {
+  final person = ref.watch(peopleControllerProvider.select((s) => s.active));
+  ref.watch(modelTrainingControllerProvider.select((s) => s.revision));
+  return await ref
+          .read(trainedModelStoreProvider)
+          .load(person, TrainedModelStore.twoHand) ??
+      await ModelAssetLoader().loadFor(person, ModelAssetLoader.twoLabelsPath,
+          ModelAssetLoader.twoWeightsPath);
+});
+
+/// Models trained on the phone: app-support dir, `talkhimik_models/`.
+final trainedModelStoreProvider = Provider<TrainedModelStore>((ref) =>
+    TrainedModelStore(() async {
+      if (kIsWeb) throw UnsupportedError('Training is desktop/Android only');
+      return Directory(
+          '${(await getApplicationSupportDirectory()).path}/talkhimik_models');
+    }));
+
+/// On-phone training (Record screen → Train on this phone).
+final modelTrainingControllerProvider =
+    NotifierProvider<ModelTrainingController, ModelTrainingState>(
+        ModelTrainingController.new);
 
 /// People sharing the gloves, each with their own calibration and model.
 final peopleControllerProvider =

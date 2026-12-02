@@ -310,6 +310,23 @@ class AppStrings {
   static const shareAll = 'Share all for training';
   static const shareAllNoData =
       'No recorded data yet — record some takes first.';
+  // On-phone training
+  static const trainTitle = 'Train on this phone';
+  static String trainHint(String person) =>
+      'Builds the recognition model from the recordings on this phone '
+      '(${person.isEmpty ? 'everyone' : person}). Takes a few seconds; '
+      'new words work right after.';
+  static const trainButton = 'Train model';
+  static const trainRunning = 'Training…';
+  static const trainUseBuiltIn = 'Use built-in model';
+  static const trainUsingPhone = 'Using the model trained on this phone.';
+  static String trainResult(String what, int signs, String list, int pct,
+          double floor, bool optimistic) =>
+      '$what: $signs signs ($list) · test accuracy $pct%'
+      '${optimistic ? ' (one sitting: optimistic)' : ''} · floor '
+      '${floor.toStringAsFixed(2)}';
+  static const trainOneHand = 'One-hand model';
+  static const trainTwoHand = 'Two-hand model';
   static String coverageSummary(int ready, int targets, int takes,
           int restTakes) =>
       '$ready of $targets letters ready · $takes takes · '
