@@ -722,3 +722,27 @@ report.md, MODEL_CARD.md, confusion matrix CSV/PNG, weights.json,
 labels.json (hand, input spec, class→word_id map, confidence floor,
 trained-on summary, metrics).
 `python test_pipeline.py` verifies the whole pipeline on synthetic data.
+
+### Training on the phone (no computer, no rebuild)
+
+Record → **Train on this phone** runs a Dart port of the core of
+`train.py` (`lib/data/model/model_trainer.dart`) in a background isolate
+on the recordings in the phone's dataset folder — the active person's
+(signer id = person), or everyone's when no person is active. Same rules
+and constants: loader drops, grouped session split (by take when a part
+would be empty — flagged optimistic), MLP in → 32 → 32 → softmax with
+Adam, class weights, augmentation and early stopping, variants A/B/C
+(best held-out accuracy wins), confidence floor (≥ 95 % precision, never
+below 0.80), motion gates/paths, and the two-hand model when Both-mode
+recordings exist. It writes the same `labels.json` / `weights.json`
+(+ `_two`) to app-support `talkhimik_models/<person or _shared>/`; those
+win over the shipped assets until **Use built-in model** deletes them.
+`trained_on.trained_by = "phone"`, `dataset_hash = phone-<ms>`.
+
+Left to `train.py` (thesis evaluation): leave-one-signer-out, wrong-move
+scoring, the per-word conflict report and the confusion matrix files.
+The random generator differs from numpy, so numbers are close to, not
+identical with, a PC run. The phone trainer's gradients are checked
+against finite differences (`model_trainer_test.dart`); motion gates and
+paths are checked against `train.py` output on the same takes.
+~11 s for 45 signs × 20 takes on a PC test run (debug JIT).

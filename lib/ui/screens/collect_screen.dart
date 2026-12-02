@@ -9,6 +9,7 @@ import '../../application/providers.dart';
 import '../../core/strings/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/dataset/coverage_index.dart';
+import '../../data/model/model_trainer.dart' show TrainedModel;
 import '../../domain/models/telemetry_packet.dart';
 import '../../domain/vocab/custom_word.dart';
 import '../../domain/vocab/vocab_entry.dart';
@@ -492,6 +493,8 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
                 ? null
                 : _confirmReset,
           ),
+          const SizedBox(height: 12),
+          _TrainCard(recording: state.phase == RecordingPhase.recording),
           const SizedBox(height: 24),
           Text(AppStrings.datasetSessions,
               style: Theme.of(context).textTheme.titleMedium),
@@ -535,6 +538,81 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Train the model on the phone from the recordings here (no computer).
+class _TrainCard extends ConsumerWidget {
+  const _TrainCard({required this.recording});
+
+  final bool recording;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(modelTrainingControllerProvider);
+    final trainer = ref.read(modelTrainingControllerProvider.notifier);
+    final person = ref.watch(peopleControllerProvider.select((s) => s.active));
+    final text = Theme.of(context).textTheme;
+    String line(String what, TrainedModel m) => AppStrings.trainResult(
+        what,
+        m.classes.where((c) => c != restLabel).length,
+        m.classes.where((c) => c != restLabel).join(', '),
+        (m.accuracy * 100).round(),
+        m.floor,
+        m.optimistic);
+    return Card(
+      key: const Key('train-card'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(AppStrings.trainTitle, style: text.titleMedium),
+            const SizedBox(height: 4),
+            Text(AppStrings.trainHint(person), style: text.bodySmall),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(
+                key: const Key('train-button'),
+                icon: t.running
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.model_training),
+                label: Text(
+                    t.running ? AppStrings.trainRunning : AppStrings.trainButton),
+                onPressed: t.running || recording ? null : trainer.train,
+              ),
+              if (t.hasPhoneModel)
+                TextButton(
+                  key: const Key('train-use-built-in'),
+                  onPressed: t.running ? null : trainer.useBuiltIn,
+                  child: const Text(AppStrings.trainUseBuiltIn),
+                ),
+            ]),
+            if (t.error != null) ...[
+              const SizedBox(height: 8),
+              Text(t.error!,
+                  key: const Key('train-error'),
+                  style: text.bodyMedium
+                      ?.copyWith(color: Theme.of(context).colorScheme.error)),
+            ],
+            if (t.result?.oneHand case final m?) ...[
+              const SizedBox(height: 8),
+              Text(line(AppStrings.trainOneHand, m), key: const Key('train-one')),
+            ],
+            if (t.result?.twoHand case final m?) ...[
+              const SizedBox(height: 4),
+              Text(line(AppStrings.trainTwoHand, m), key: const Key('train-two')),
+            ],
+            if (t.hasPhoneModel && t.result == null) ...[
+              const SizedBox(height: 8),
+              Text(AppStrings.trainUsingPhone, style: text.bodySmall),
+            ],
+          ],
+        ),
       ),
     );
   }
