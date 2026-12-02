@@ -184,7 +184,7 @@ void main() {
       var s = await read();
       await writer.setExcludedTakes(s.sidecarName, {2});
       s = await read();
-      expect(await writer.deleteTakeRows(s, 2), 3);
+      expect(await writer.deleteTakeRows(s, {2}), 3);
       s = await read();
       expect(s.rows.every((r) => r.takeId == 1), isTrue);
       expect(s.excludedTakes, isEmpty);

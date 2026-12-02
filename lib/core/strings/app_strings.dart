@@ -301,6 +301,11 @@ class AppStrings {
       'Its rows are removed from the recording. This cannot be reversed. '
       'Leaving it out instead keeps it.';
   static const reviewDeleteConfirm = 'Delete';
+  static String reviewSelected(int n) => '$n selected';
+  static const reviewSelectHint = 'Long-press a take to select several.';
+  static const reviewClearSelection = 'Clear selection';
+  static String reviewDeleteManyTitle(int n) =>
+      n == 1 ? 'Delete this take?' : 'Delete $n takes?';
   static const datasetResetAll = 'Delete all recordings';
   static const datasetResetTitle = 'Delete all recordings?';
   static const datasetResetBody =
@@ -308,6 +313,13 @@ class AppStrings {
       'go back to 0. Share them first if you want a copy. '
       'This cannot be reversed.';
   static const datasetResetConfirm = 'Delete all';
+  static String datasetResetOf(String name) => "Delete all of $name's recordings";
+  static String datasetResetOfTitle(String name) =>
+      "Delete all of $name's recordings?";
+  static String datasetResetOfBody(String name) =>
+      "Every recording tagged $name on this phone will be deleted. Other "
+      "people's recordings stay. Share them first if you want a copy. "
+      'This cannot be reversed.';
   static const datasetRecording = 'Recording';
   static const datasetSessions = 'Dataset sessions';
   static const datasetShare = 'Share';
@@ -319,6 +331,8 @@ class AppStrings {
 
   // Dataset coverage + share-all (C2)
   static const coverageTitle = 'Dataset coverage';
+  static const coverageShowFor = 'Show takes of';
+  static const coverageEveryone = 'Everyone';
   static const coverageHint =
       'Record each letter 10+ times; move your hand a little between '
       'takes; record REST so the app knows when you are not signing.';
@@ -359,6 +373,7 @@ class AppStrings {
   static const coverageOk = 'ok';
   static const coverageGood = 'good';
   static const shareAll = 'Share all for training';
+  static String shareAllOf(String name) => "Share $name's recordings";
   static const shareAllNoData =
       'No recorded data yet — record some takes first.';
   // On-phone training

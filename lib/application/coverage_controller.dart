@@ -12,10 +12,19 @@ class CoverageState {
     this.index,
     this.loaded = false,
     this.stillPhrases = const {},
+    this.signer,
   });
 
+  /// Everyone's takes; the card shows [shown].
   final CoverageIndex? index;
   final bool loaded;
+
+  /// The person picked on the card, or null for everyone.
+  final String? signer;
+
+  /// What the card counts: everyone, or only [signer]'s takes.
+  CoverageIndex? get shown =>
+      signer == null ? index : index?.forSigner(signer!);
 
   /// Phrases the user moved to the "still" section; the rest move.
   final Set<String> stillPhrases;
@@ -28,14 +37,14 @@ class CoverageState {
 
   /// "X of Y letters ready": targets at ok takes or more.
   int readyCount(List<VocabEntry> letters) =>
-      index?.readyCount(targetLabels(letters)) ?? 0;
+      shown?.readyCount(targetLabels(letters)) ?? 0;
 
   /// Error-section labels: the wrong version of every moving phrase (and of
   /// any other phrase that already has wrong takes), then random moves.
   List<String> errorLabels(List<VocabEntry> phrases) => [
         for (final e in phrases)
           if (!stillPhrases.contains(e.filipino) ||
-              (index?.labels.containsKey(wrongLabelFor(e.filipino)) ?? false))
+              (shown?.labels.containsKey(wrongLabelFor(e.filipino)) ?? false))
             wrongLabelFor(e.filipino),
         randomMovesLabel,
       ];
@@ -44,11 +53,13 @@ class CoverageState {
     CoverageIndex? index,
     bool? loaded,
     Set<String>? stillPhrases,
+    String? Function()? signer,
   }) =>
       CoverageState(
         index: index ?? this.index,
         loaded: loaded ?? this.loaded,
         stillPhrases: stillPhrases ?? this.stillPhrases,
+        signer: signer == null ? this.signer : signer(),
       );
 }
 
@@ -77,6 +88,10 @@ class CoverageController extends Notifier<CoverageState> {
     if (!ref.mounted) return;
     state = state.copyWith(stillPhrases: still);
   }
+
+  /// Counts only [signer]'s takes on the card (null = everyone).
+  void showSigner(String? signer) =>
+      state = state.copyWith(signer: () => signer);
 
   /// Moves [phrase] between the "still" and "movement" sections.
   Future<void> setStill(String phrase, bool still) async {

@@ -249,4 +249,61 @@ void main() {
     expect(button.onPressed, isNull);
     expect(find.text(AppStrings.shareAllNoData), findsOneWidget);
   });
+
+  testWidgets('picking a person shows, shares and deletes only theirs',
+      (tester) async {
+    // Sync writes: real async I/O started here never completes.
+    void session(String id, String signer) {
+      final base = '${dir.path}/talkhimik_L_$id' '_cal3';
+      File('$base.csv').writeAsStringSync(
+          'timestamp_ms,session_id,signer_id,hand,calibration_id,label,'
+          'take_id\r\n1000,$id,$signer,L,3,A,1\r\n');
+      File('${base}_sidecar.json').writeAsStringSync(
+          '{"session_id":"$id","signer_id":"$signer","hand":"L",'
+          '"calibration_id":3,"rows":1,"dropped_frames":0}');
+    }
+
+    session('S-1', 'dewey');
+    session('S-2', 'shina');
+    await tester.pumpWidget(wrap());
+    final c =
+        ProviderScope.containerOf(tester.element(find.byType(CollectScreen)));
+    Future<void> waitFor(bool Function() done) async {
+      for (var i = 0; i < 60 && !done(); i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+    }
+
+    int sessions() => c.read(datasetRecorderControllerProvider).sessions.length;
+    await waitFor(() => sessions() == 2);
+    final list = find.byType(Scrollable).first;
+    Finder row(String who) =>
+        find.text('L · $who · cal_id 3', skipOffstage: false);
+
+    final picker = find.byKey(const Key('coverage-signer-picker'));
+    await tester.scrollUntilVisible(picker, 200, scrollable: list);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('shina').last);
+    await tester.pumpAndSettle();
+
+    final reset = find.text(AppStrings.datasetResetOf('shina'));
+    await tester.scrollUntilVisible(reset, 200, scrollable: list);
+    await tester.drag(list, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(row('shina'), findsOneWidget);
+    expect(row('dewey'), findsNothing);
+    expect(find.text(AppStrings.shareAllOf('shina'), skipOffstage: false),
+        findsOneWidget);
+
+    await tester.scrollUntilVisible(reset, -200, scrollable: list);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reset-all-confirm')));
+    await waitFor(() => sessions() == 1);
+    expect(File('${dir.path}/talkhimik_L_S-2_cal3.csv').existsSync(), isFalse);
+    expect(File('${dir.path}/talkhimik_L_S-1_cal3.csv').existsSync(), isTrue);
+  });
 }

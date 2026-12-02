@@ -129,7 +129,9 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
       await recorder.stop();
     }
     final files = <XFile>[];
+    final signer = ref.read(coverageControllerProvider).signer;
     for (final s in ref.read(datasetRecorderControllerProvider).sessions) {
+      if (signer != null && s.signerId != signer) continue;
       for (final p in await recorder.pathsFor(s)) {
         files.add(XFile(p));
       }
@@ -154,11 +156,16 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
   }
 
   Future<void> _confirmReset() async {
+    final signer = ref.read(coverageControllerProvider).signer;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text(AppStrings.datasetResetTitle),
-        content: const Text(AppStrings.datasetResetBody),
+        title: Text(signer == null
+            ? AppStrings.datasetResetTitle
+            : AppStrings.datasetResetOfTitle(signer)),
+        content: Text(signer == null
+            ? AppStrings.datasetResetBody
+            : AppStrings.datasetResetOfBody(signer)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -173,7 +180,10 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
       ),
     );
     if (ok ?? false) {
-      await ref.read(datasetRecorderControllerProvider.notifier).resetAll();
+      final recorder = ref.read(datasetRecorderControllerProvider.notifier);
+      await (signer == null
+          ? recorder.resetAll()
+          : recorder.deleteSessionsOf(signer));
     }
   }
 
@@ -209,7 +219,7 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
   Widget _coverageChip(
       BuildContext context, CoverageState coverage, String label,
       {VocabEntry? phrase, required bool locked}) {
-    final takes = coverage.index?.labels[label]?.takes ?? 0;
+    final takes = coverage.shown?.labels[label]?.takes ?? 0;
     final cState = coverageLevelFor(label, takes);
     final (icon, stateName) = switch (cState) {
       CoverageLevel.needsData =>
@@ -238,6 +248,11 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
     final state = ref.watch(datasetRecorderControllerProvider);
     final recorder = ref.read(datasetRecorderControllerProvider.notifier);
     final coverage = ref.watch(coverageControllerProvider);
+    // Sessions of the person picked on the coverage card (all for Everyone).
+    final shown = [
+      for (final s in state.sessions)
+        if (coverage.signer == null || s.signerId == coverage.signer) s,
+    ];
     final letters = ref.read(vocabularyRepositoryProvider).letters;
     final recording = state.phase == RecordingPhase.recording;
     final phrases = ref.watch(vocabularyRepositoryProvider).phrases;
@@ -412,12 +427,43 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
           Text(AppStrings.coverageTitle,
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(AppStrings.coverageShowFor),
+              DropdownButton<String?>(
+                key: const Key('coverage-signer-picker'),
+                isExpanded: true,
+                value: coverage.signer,
+                onChanged: (s) => ref
+                    .read(coverageControllerProvider.notifier)
+                    .showSigner(s),
+                items: [
+                  const DropdownMenuItem(
+                      value: null,
+                      child: Text(AppStrings.coverageEveryone,
+                          overflow: TextOverflow.ellipsis)),
+                  // People in Settings, anyone found in the recordings, and
+                  // the pick itself (it stays after their files are deleted).
+                  for (final s in {
+                    ...ref.watch(peopleControllerProvider).names,
+                    ...?coverage.index?.signers,
+                    ?coverage.signer,
+                  }.toList()
+                    ..sort())
+                    DropdownMenuItem(
+                        value: s,
+                        child: Text(s, overflow: TextOverflow.ellipsis)),
+                ],
+              ),
+            ],
+          ),
           Text(
             AppStrings.coverageSummary(
               coverage.readyCount(letters),
               letters.length + 1,
-              coverage.index?.totalTakes ?? 0,
-              coverage.index?.restTakes ?? 0,
+              coverage.shown?.totalTakes ?? 0,
+              coverage.shown?.restTakes ?? 0,
             ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -482,12 +528,14 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
           OutlinedButton.icon(
             key: const Key('share-all-button'),
             icon: const Icon(Icons.ios_share),
-            label: const Text(AppStrings.shareAll),
-            onPressed: state.sessions.isEmpty && state.active.isEmpty
+            label: Text(coverage.signer == null
+                ? AppStrings.shareAll
+                : AppStrings.shareAllOf(coverage.signer!)),
+            onPressed: shown.isEmpty && state.active.isEmpty
                 ? null
                 : _shareAll,
           ),
-          if (state.sessions.isEmpty && state.active.isEmpty) ...[
+          if (shown.isEmpty && state.active.isEmpty) ...[
             const SizedBox(height: 4),
             Text(
               AppStrings.shareAllNoData,
@@ -497,9 +545,11 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
           TextButton.icon(
             key: const Key('reset-all-button'),
             icon: const Icon(Icons.delete_forever_outlined),
-            label: const Text(AppStrings.datasetResetAll),
+            label: Text(coverage.signer == null
+                ? AppStrings.datasetResetAll
+                : AppStrings.datasetResetOf(coverage.signer!)),
             onPressed: state.phase == RecordingPhase.recording ||
-                    state.sessions.isEmpty
+                    shown.isEmpty
                 ? null
                 : _confirmReset,
           ),
@@ -509,7 +559,7 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
           Text(AppStrings.datasetSessions,
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          for (final s in state.sessions)
+          for (final s in shown)
             FadeIn(
               key: ValueKey('session-${s.sessionId}'),
               child: Card(

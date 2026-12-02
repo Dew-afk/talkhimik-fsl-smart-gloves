@@ -77,6 +77,37 @@ void main() {
     expect(index.restTakes, 1);
   });
 
+  test('each signer gets their own counts, kept across a reload', () async {
+    await writeSessionCsv(dir, 'talkhimik_L_S-1_cal3.csv', [
+      ['1000', 'S-1', 'dewey', 'L', '3', 'A', '1'],
+      ['1200', 'S-1', 'dewey', 'L', '3', 'A', '2'],
+    ]);
+    await writeSessionCsv(dir, 'talkhimik_L_S-2_cal3.csv', [
+      ['1000', 'S-2', 'shina', 'L', '3', 'A', '1'],
+      ['1200', 'S-2', 'shina', 'L', '3', 'joppy', '2'],
+    ]);
+    await store.rebuild();
+    final index = await store.load();
+
+    expect(index.signers, ['dewey', 'shina']);
+    expect(index.labels['A']!.takes, 3);
+    final dewey = index.forSigner('dewey');
+    expect(dewey.labels['A']!.takes, 2);
+    expect(dewey.labels.containsKey('joppy'), isFalse);
+    expect(index.forSigner('shina').totalTakes, 2);
+    expect(index.forSigner('nobody').totalTakes, 0);
+  });
+
+  test('an index.json from before the per-person split is rebuilt',
+      () async {
+    await writeSessionCsv(dir, 'talkhimik_L_S-1_cal3.csv', [
+      ['1000', 'S-1', 'dewey', 'L', '3', 'A', '1'],
+    ]);
+    await File('${dir.path}/index.json')
+        .writeAsString(jsonEncode({'updated_at': 0, 'labels': {}}));
+    expect((await store.load()).forSigner('dewey').totalTakes, 1);
+  });
+
   test('labels containing commas parse through the RFC 4180 quoting',
       () async {
     final quoted = '"${'Salamat, po'}"';
