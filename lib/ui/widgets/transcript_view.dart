@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/providers.dart';
+import '../../application/transcript_controller.dart';
 import '../../core/constants/confidence.dart';
 import '../../core/strings/app_strings.dart';
 import '../../domain/models/transcript_entry.dart';
 import 'anim.dart';
 import 'diagonal_slab.dart';
+import 'draft_bubble.dart';
 import 'quick_rephrase_sheet.dart';
 import 'transcript_bubble.dart';
 
@@ -42,7 +44,8 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
     final transcript = ref.watch(transcriptControllerProvider);
     _scrollToBottom();
 
-    if (transcript.entries.isEmpty) {
+    final draft = transcript.draft;
+    if (transcript.entries.isEmpty && draft == null) {
       // Calm empty state: the diagonal slab motif plus one line of
       // guidance (typography & motion pass).
       return Stack(
@@ -67,8 +70,22 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.all(12),
-      itemCount: transcript.entries.length,
+      // The word being spelled (if any) is always the last item.
+      itemCount: transcript.entries.length + (draft == null ? 0 : 1),
       itemBuilder: (context, index) {
+        if (index == transcript.entries.length) {
+          final controller = ref.read(transcriptControllerProvider.notifier);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: DraftBubble(
+              draft: draft!,
+              largeText: transcript.largeText,
+              onSend: controller.commitDraft,
+              onDelete: controller.deleteDraftLetter,
+              onDiscard: controller.discardDraft,
+            ),
+          );
+        }
         final entry = transcript.entries[index];
         // HERO treatment: the newest entry is the largest text in the
         // app; earlier signs step down in size and fade in opacity.
@@ -96,7 +113,10 @@ class _TranscriptViewState extends ConsumerState<TranscriptView> {
   /// (packet alternatives first, vocabulary neighbors as fallback);
   /// everything else re-reads through TTS (FR-3).
   void _onBubbleTap(BuildContext context, TranscriptEntry entry) {
+    // A spelled word is not a vocabulary sign: no alternatives to offer,
+    // so tapping it re-reads it like any confident bubble.
     final isLowConfidence = entry.kind == TranscriptKind.signed &&
+        entry.source != TranscriptController.spelledWordSource &&
         (entry.confidenceLevel == ConfidenceLevel.low ||
             entry.confidenceLevel == ConfidenceLevel.medium);
     if (!isLowConfidence) {
