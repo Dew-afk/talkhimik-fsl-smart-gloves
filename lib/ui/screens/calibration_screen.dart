@@ -1,4 +1,5 @@
-﻿import 'dart:math' as math;
+import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -13,6 +14,7 @@ import '../../data/glove/glove_connection.dart';
 import '../../domain/models/calibration_table.dart';
 import '../../domain/models/telemetry_packet.dart';
 import '../widgets/anim.dart';
+import '../widgets/calibration_demo.dart';
 import '../widgets/hand_view.dart';
 import '../widgets/header_band.dart';
 
@@ -124,6 +126,23 @@ class _Idle extends ConsumerWidget {
   }
 }
 
+/// The pose the motion-sensor demo shows: the command being run, else the
+/// next one after the last success, else the stillness check. The card has
+/// no step state of its own, so this follows the same signals its ghost
+/// already uses (pending command, success message).
+@visibleForTesting
+DemoAction mountDemoAction({AppCommand? pending, String? lastOk}) =>
+    switch (pending) {
+      AppCommand.calibrateGyro => DemoAction.still,
+      AppCommand.captureMountPose1 => DemoAction.pose1,
+      AppCommand.captureMountPose2 => DemoAction.pose2,
+      _ => switch (lastOk) {
+          AppStrings.mountPose1Ok => DemoAction.pose2,
+          AppStrings.mountGyroOk => DemoAction.pose1,
+          _ => DemoAction.still,
+        },
+    };
+
 /// fw 1.3.0 motion sensor (IMU mount) setup for one glove: gyro check,
 /// Pose 1, Pose 2. Hidden behind a note on fw 1.2.0 gloves (no mount id).
 class _MountCard extends ConsumerWidget {
@@ -143,6 +162,17 @@ class _MountCard extends ConsumerWidget {
     final busy = mount.pending != null;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final guide = GuideText.of(ref.watch(
+        settingsControllerProvider.select((s) => s.guideLanguage)));
+    final demoAction = mountDemoAction(
+      pending: mine ? mount.pending : null,
+      lastOk: mine && mount.succeeded ? mount.message : null,
+    );
+    final tip = switch (demoAction) {
+      DemoAction.pose1 => guide.tipPose1,
+      DemoAction.pose2 => guide.tipPose2,
+      _ => guide.tipStill,
+    };
 
     Widget step(AppCommand command, String label, String hint) => ListTile(
           contentPadding: EdgeInsets.zero,
@@ -172,8 +202,25 @@ class _MountCard extends ConsumerWidget {
                 ? AppStrings.mountStatusDefault
                 : AppStrings.mountStatusDone,
             style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-        Center(
-          child: _LiveGuideHand(
+        const SizedBox(height: 8),
+        GuidePair(
+          compact: true,
+          badge: guide.doThis,
+          yourHandLabel: guide.yourHand,
+          demo: (_) => CalibrationDemo(
+            action: demoAction,
+            hand: hand,
+            compact: true,
+            semanticsLabel: guide.demoSemantics(tip),
+            replayLabel: guide.replay,
+          ),
+          caption: [
+            const SizedBox(height: 4),
+            Text(tip,
+                style: text.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant)),
+          ],
+          live: (_) => _LiveGuideHand(
             hand: hand,
             compact: true,
             // Ghost of the next pose: Pose 2 once Pose 1 reported success
@@ -240,117 +287,116 @@ class _Running extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.read(calibrationControllerProvider.notifier);
+    final guide = GuideText.of(ref.watch(
+        settingsControllerProvider.select((s) => s.guideLanguage)));
     final finger = fingerNames[state.fingerIndex];
-    final prompt = state.isFlatStep
-        ? AppStrings.calibrationFlatPrompt(finger)
-        : AppStrings.calibrationBendPrompt(finger);
+    final prompt = state.step == 0
+        ? AppStrings.calibrationFlatPrompt(fingerNames[0])
+        : state.isFlatStep
+            ? AppStrings.calibrationFlatPrompt(finger)
+            : AppStrings.calibrationBendPrompt(finger);
+    final bendMore = state.error == AppStrings.calibrationSpanReject;
+    final action = state.step == 0
+        ? DemoAction.start
+        : state.isFlatStep
+            ? DemoAction.flat
+            : DemoAction.bend;
+    final tip = switch (action) {
+      DemoAction.start => guide.tipStart,
+      DemoAction.flat => guide.tipFlat,
+      _ => bendMore ? guide.tipBendMore : guide.tipBend,
+    };
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       children: [
         // Progress ring (n of 10) in the brand gradient — driven only by
-        // STATUS.step, easing toward each new value.
-        Center(
-          child: TweenAnimationBuilder<double>(
-            tween:
-                Tween(begin: 0, end: state.step == 0 ? 0 : state.step / 10),
-            duration: TalkhimikMotion.of(context).resolve(
-                context, TalkhimikMotion.values.quick),
-            curve: Curves.easeOutCubic,
-            builder: (context, value, _) => SizedBox(
-              width: 72,
-              height: 72,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CustomPaint(
-                    size: const Size(72, 72),
-                    painter: _ProgressRingPainter(
-                      fraction: value,
-                      gradient: AppColors.deepGradient,
-                      trackColor: scheme.surfaceContainerHighest,
+        // STATUS.step, easing toward each new value. Small and inline so
+        // the demo pair and Capture fit on one phone screen.
+        Row(
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(
+                  begin: 0, end: state.step == 0 ? 0 : state.step / 10),
+              duration: TalkhimikMotion.of(context).resolve(
+                  context, TalkhimikMotion.values.quick),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => SizedBox(
+                width: 40,
+                height: 40,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CustomPaint(
+                      size: const Size(40, 40),
+                      painter: _ProgressRingPainter(
+                        fraction: value,
+                        gradient: AppColors.deepGradient,
+                        trackColor: scheme.surfaceContainerHighest,
+                      ),
                     ),
-                  ),
-                  Text('${state.step}/10',
-                      style: Theme.of(context).textTheme.titleSmall),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          state.step == 0
-              ? AppStrings.calibrationStart
-              : '${AppStrings.calibrationProfileSummary}: '
-                  'step ${state.step}/10',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 24),
-        AnimatedSwitcher(
-          duration: TalkhimikMotion.of(context).resolve(
-              context, TalkhimikMotion.values.quick),
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(0.15, 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: Column(
-            key: ValueKey(state.step),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  // Flat ↔ 90° instruction: a hand-line icon rotating with
-                  // the step phase.
-                  AnimatedRotation(
-                    turns: state.isFlatStep ? 0 : 0.25,
-                    duration: TalkhimikMotion.of(context).resolve(
-                        context, TalkhimikMotion.values.standard),
-                    child: Icon(
-                      Icons.back_hand_outlined,
-                      size: 28,
-                      color: scheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      state.step == 0
-                          ? AppStrings.calibrationStart
-                          : prompt,
-                      // Display prompt: one instruction per screen.
-                      style: TalkhimikText.of(context)
-                          .display
-                          ?.copyWith(color: scheme.onSurface),
-                    ),
-                  ),
-                ],
-              ),
-              if (state.step == 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, left: 40),
-                  child: Text(
-                    AppStrings.calibrationFlatPrompt(fingerNames[0]),
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
+                    Text('${state.step}', style: text.labelMedium),
+                  ],
                 ),
-            ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                state.step == 0
+                    ? AppStrings.calibrationStart
+                    : '${AppStrings.calibrationProfileSummary}: '
+                        'step ${state.step}/10',
+                style: text.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        // Demo ("do this", with the instruction inside) beside the live
+        // hand from the glove (target ghost + highlighted finger).
+        GuidePair(
+          badge: guide.doThis,
+          yourHandLabel: guide.yourHand,
+          title: Text(prompt,
+              style: text.titleMedium?.copyWith(
+                  color: scheme.onSurface, fontWeight: FontWeight.w600)),
+          demo: (size) => CalibrationDemo(
+            action: action,
+            hand: state.hand,
+            finger: state.fingerIndex,
+            emphasize: bendMore,
+            size: size,
+            semanticsLabel: guide.demoSemantics('$prompt. $tip'),
+            replayLabel: guide.replay,
           ),
+          live: (size) => _LiveGuideHand(
+            hand: state.hand,
+            size: size,
+            highlightFinger: state.step == 0 ? null : state.fingerIndex,
+            ghost: state.step == 0
+                ? null
+                : (live) => live.withFinger(
+                    state.fingerIndex, state.isFlatStep ? 0 : 90),
+          ),
+          caption: [
+            const SizedBox(height: 4),
+            AnimatedSwitcher(
+              duration: TalkhimikMotion.of(context).resolve(
+                  context, TalkhimikMotion.values.quick),
+              child: Text(tip,
+                  key: ValueKey(tip),
+                  style: text.bodyMedium
+                      ?.copyWith(color: scheme.onSurfaceVariant)),
+            ),
+          ],
         ),
         // Error 3: one quick horizontal shake per rejection (zeroed under
         // reduce-motion via the motion tokens).
         if (state.error == AppStrings.calibrationSpanReject) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           KeyedOneShot(
             trigger: '${state.step}-${state.error}',
             builder: (t, context) => Transform.translate(
@@ -363,15 +409,13 @@ class _Running extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(state.error!,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
+                    style: text.bodyMedium
                         ?.copyWith(color: scheme.onErrorContainer)),
               ),
             ),
           ),
         ] else if (state.error != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -379,13 +423,11 @@ class _Running extends ConsumerWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(state.error!,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
+                style: text.bodyMedium
                     ?.copyWith(color: scheme.onErrorContainer)),
           ),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         PressScale(
           onTap: (state.step == 0 || state.capturePending)
               ? null
@@ -401,41 +443,147 @@ class _Running extends ConsumerWidget {
                     HapticFeedback.selectionClick();
                   }
                 },
-          child: FilledButton.icon(
-            icon: const Icon(Icons.check_circle_outline),
-            label: AnimatedSwitcher(
-              duration: TalkhimikMotion.of(context).resolve(
-                  context, TalkhimikMotion.values.instant),
-              child: Text(
-                state.capturePending
-                    ? AppStrings.calibrationCapturing
-                    : AppStrings.calibrationCapture,
-                key: ValueKey(state.capturePending),
-              ),
-            ),
-            onPressed: null,
-          ),
+          child: _CaptureButton(state: state, guide: guide),
         ),
         const SizedBox(height: 8),
         OutlinedButton(
           onPressed: controller.cancel,
           child: const Text(AppStrings.calibrationAbort),
         ),
-        const SizedBox(height: 16),
-        // Live hand for the glove being calibrated: the current finger is
-        // highlighted and its target (flat / 90°) shows as a ghost. Below
-        // the actions so Capture/Cancel keep their place.
-        _LiveGuideHand(
-          hand: state.hand,
-          highlightFinger: state.step == 0 ? null : state.fingerIndex,
-          ghost: state.step == 0
-              ? null
-              : (live) => live.withFinger(
-                  state.fingerIndex, state.isFlatStep ? 0 : 90),
-        ),
       ],
     );
   }
+}
+
+/// Capture, drawn glowing blue when it is a good moment to capture: a step
+/// is running, nothing is being captured, the glove sends fresh frames,
+/// and the finger being calibrated is held steady (raw sensor reading
+/// barely moving over the last half second). A hint only — tapping works
+/// exactly as before either way (the glove still judges every capture).
+class _CaptureButton extends ConsumerStatefulWidget {
+  const _CaptureButton({required this.state, required this.guide});
+
+  final CalibrationState state;
+  final GuideText guide;
+
+  static const buttonKey = Key('calibration-capture');
+
+  @override
+  ConsumerState<_CaptureButton> createState() => _CaptureButtonState();
+}
+
+class _CaptureButtonState extends ConsumerState<_CaptureButton> {
+  final List<(DateTime, int)> _samples = [];
+  Timer? _expiry;
+
+  @override
+  void didUpdateWidget(_CaptureButton old) {
+    super.didUpdateWidget(old);
+    // A new finger starts its steadiness window from scratch.
+    if (old.state.fingerIndex != widget.state.fingerIndex) _samples.clear();
+  }
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    super.dispose();
+  }
+
+  void _onFrame(TelemetryPacket? t) {
+    if (t == null) return;
+    final finger = widget.state.fingerIndex;
+    if (finger >= t.rawAdc.length) return;
+    final now = DateTime.now();
+    _samples.add((now, t.rawAdc[finger]));
+    _samples.removeWhere((s) => now.difference(s.$1) > steadyWindow);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    ref.listen(
+        liveControllerProvider.select((l) => l.forHand(state.hand).telemetry),
+        (_, next) => _onFrame(next));
+    final live = ref.watch(
+        liveControllerProvider.select((l) => l.forHand(state.hand)));
+    final now = DateTime.now();
+    final ready = state.step > 0 &&
+        !state.capturePending &&
+        !live.isStaleAt(now) &&
+        isSteady(_samples, now);
+    // Frames can stop without a rebuild: re-check once the newest sample
+    // would make the button stale. One-shot, so screens still settle.
+    _expiry?.cancel();
+    if (ready) {
+      _expiry = Timer(steadyWindow, () {
+        if (mounted) setState(() {});
+      });
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      value: ready ? widget.guide.captureReady : widget.guide.captureNotReady,
+      child: AnimatedContainer(
+        key: _CaptureButton.buttonKey,
+        duration: TalkhimikMotion.of(context)
+            .resolve(context, TalkhimikMotion.values.quick),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: ready
+              ? [
+                  BoxShadow(
+                    color: scheme.primary.withValues(alpha: 0.55),
+                    blurRadius: 18,
+                    spreadRadius: 1,
+                  ),
+                ]
+              : const [],
+        ),
+        child: FilledButton.icon(
+          icon: const Icon(Icons.check_circle_outline),
+          // The tap is handled by the PressScale around this button (as
+          // before); only the colors change with readiness.
+          style: ready
+              ? FilledButton.styleFrom(
+                  disabledBackgroundColor: scheme.primary,
+                  disabledForegroundColor: scheme.onPrimary,
+                )
+              : null,
+          label: AnimatedSwitcher(
+            duration: TalkhimikMotion.of(context).resolve(
+                context, TalkhimikMotion.values.instant),
+            child: Text(
+              state.capturePending
+                  ? AppStrings.calibrationCapturing
+                  : AppStrings.calibrationCapture,
+              key: ValueKey(state.capturePending),
+            ),
+          ),
+          onPressed: null,
+        ),
+      ),
+    );
+  }
+}
+
+/// How long the finger must be steady before Capture glows.
+const steadyWindow = Duration(milliseconds: 500);
+
+/// Max raw ADC spread (counts of 4095) that still counts as steady.
+// shortcut: 40 counts (~1 % of range) is a first guess, not measured on
+// the gloves — tune it on real hardware if the glow feels too strict/loose.
+const steadyMaxSpread = 40;
+
+/// True when [samples] (time, raw ADC) cover the last [steadyWindow] with
+/// at least 4 frames and their spread is within [steadyMaxSpread].
+@visibleForTesting
+bool isSteady(List<(DateTime, int)> samples, DateTime now) {
+  final recent = [
+    for (final s in samples)
+      if (now.difference(s.$1) <= steadyWindow) s.$2
+  ];
+  if (recent.length < 4) return false;
+  final spread = recent.reduce(math.max) - recent.reduce(math.min);
+  return spread <= steadyMaxSpread;
 }
 
 /// Read-only 3D hand following one glove's live telemetry, with an
@@ -446,12 +594,14 @@ class _LiveGuideHand extends ConsumerWidget {
     this.ghost,
     this.highlightFinger,
     this.compact = false,
+    this.size,
   });
 
   final GloveHand hand;
   final HandPose Function(HandPose live)? ghost;
   final int? highlightFinger;
   final bool compact;
+  final double? size;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -465,6 +615,7 @@ class _LiveGuideHand extends ConsumerWidget {
       ghost: ghost?.call(pose),
       highlightFinger: highlightFinger,
       compact: compact,
+      size: size,
       stale: live.isStaleAt(DateTime.now()),
       uncalibrated: live.uncalibrated,
     );

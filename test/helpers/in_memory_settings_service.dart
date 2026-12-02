@@ -87,6 +87,22 @@ class InMemorySettingsService implements SettingsService {
   @override
   Future<void> setPeople(List<String> value) async => peopleList = value;
 
+  String guideLang = 'en';
+
+  /// Defaults to TRUE (unlike the real service) so the first-run tour
+  /// never covers the screen in widget tests; tour tests set it false.
+  bool getStartedSeenFlag = true;
+
+  @override
+  Future<String> guideLanguage() async => guideLang;
+  @override
+  Future<void> setGuideLanguage(String value) async => guideLang = value;
+  @override
+  Future<bool> getStartedSeen() async => getStartedSeenFlag;
+  @override
+  Future<void> setGetStartedSeen(bool value) async =>
+      getStartedSeenFlag = value;
+
   final Map<String, String> personCals = {};
   @override
   Future<String?> personCalibration(String person, String hand) async =>

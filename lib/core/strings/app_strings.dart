@@ -347,4 +347,207 @@ class AppStrings {
   static const gateStale = 'stale';
   static const gateInvalidFinger = 'invalid finger';
   static const gateReleased = 'released';
+
+  // Guide language (Settings) — the guide text itself is in [GuideText].
+  static const guideLanguageSection = 'Guide language';
+  static const guideLanguageHelp =
+      'Language of the Get started guide and the calibration tips.';
+  static const guideLanguageEnglish = 'English';
+  static const guideLanguageFilipino = 'Filipino';
+}
+
+/// One step of the Get started tour.
+typedef TourText = ({String title, String body});
+
+/// Get started tour + calibration tips, in the guide language chosen in
+/// Settings ('en' | 'fil'). Plain words, one idea per line, no jargon:
+/// the readers are first-time, non-technical users.
+class GuideText {
+  const GuideText._({
+    required this.helpTooltip,
+    required this.next,
+    required this.back,
+    required this.skip,
+    required this.done,
+    required this.stepOf,
+    required this.welcome,
+    required this.charge,
+    required this.connect,
+    required this.status,
+    required this.settings,
+    required this.calibrate,
+    required this.transcript,
+    required this.help,
+    required this.doThis,
+    required this.yourHand,
+    required this.replay,
+    required this.tipStart,
+    required this.tipFlat,
+    required this.tipBend,
+    required this.tipBendMore,
+    required this.tipStill,
+    required this.tipPose1,
+    required this.tipPose2,
+    required this.demoSemantics,
+    required this.captureReady,
+    required this.captureNotReady,
+  });
+
+  static GuideText of(String language) => language == 'fil' ? fil : en;
+
+  final String helpTooltip;
+  final String next;
+  final String back;
+  final String skip;
+  final String done;
+  final String Function(int step, int total) stepOf;
+
+  final TourText welcome;
+  final TourText charge;
+  final TourText connect;
+  final TourText status;
+  final TourText settings;
+  final TourText calibrate;
+  final TourText transcript;
+  final TourText help;
+
+  final String doThis;
+  final String yourHand;
+  final String replay;
+  final String tipStart;
+  final String tipFlat;
+  final String tipBend;
+  final String tipBendMore;
+  final String tipStill;
+  final String tipPose1;
+  final String tipPose2;
+  final String Function(String tip) demoSemantics;
+  final String captureReady;
+  final String captureNotReady;
+
+  static final en = GuideText._(
+    helpTooltip: 'Get started guide',
+    next: 'Next',
+    back: 'Back',
+    skip: 'Skip',
+    done: 'Done',
+    stepOf: (step, total) => '$step of $total',
+    welcome: (
+      title: 'Welcome to Talkhimik',
+      body: 'Talkhimik turns your signs into words you can read and hear. '
+          'This short tour shows you where everything is.',
+    ),
+    charge: (
+      title: 'Charge and switch on',
+      body: 'Charge each glove with a USB-C cable. '
+          'Then slide its switch to ON.',
+    ),
+    connect: (
+      title: 'Connect the gloves',
+      body: 'Turn on Bluetooth on your phone, then tap this button. '
+          'If the phone asks for permission, tap Allow.',
+    ),
+    status: (
+      title: 'Check the connection',
+      body: 'This shows if the gloves are connected. '
+          'Wait until it says connected.',
+    ),
+    settings: (
+      title: 'Who is signing?',
+      body: 'Tap here, then choose your name under Person. '
+          'You can also change the guide language here.',
+    ),
+    calibrate: (
+      title: 'Calibrate each glove',
+      body: 'Tap More, then Calibration. Copy the demo hand step by step, '
+          'so the glove learns your hand.',
+    ),
+    transcript: (
+      title: 'Sign and listen',
+      body: 'Make a sign and hold it. The word appears here, '
+          'and the phone says it out loud.',
+    ),
+    help: (
+      title: 'Need help again?',
+      body: 'Tap ? at any time to see this guide again.',
+    ),
+    doThis: 'Do this',
+    yourHand: 'Your hand',
+    replay: 'Replay',
+    tipStart: 'Put the glove on. Rest your hand flat on the table.',
+    tipFlat: 'Keep this finger straight. Hand flat on the table.',
+    tipBend: 'Bend only this finger down, like an L. Hold it.',
+    tipBendMore: 'Bend it more, all the way down.',
+    tipStill: 'Put the glove on a table and do not touch it.',
+    tipPose1: 'Palm down, fingers pointing forward. Hold still.',
+    tipPose2: 'Point your fingers straight up. Hold still.',
+    demoSemantics: (tip) => 'Demonstration: $tip',
+    captureReady: 'Ready to capture',
+    captureNotReady: 'Hold still to get ready',
+  );
+
+  // shortcut: Filipino wording written by the developer, not yet checked
+  // by a native speaker / FSL teacher — have it reviewed before the UAT.
+  static final fil = GuideText._(
+    helpTooltip: 'Gabay sa pagsisimula',
+    next: 'Susunod',
+    back: 'Bumalik',
+    skip: 'Laktawan',
+    done: 'Tapos na',
+    stepOf: (step, total) => '$step sa $total',
+    welcome: (
+      title: 'Maligayang pagdating sa Talkhimik',
+      body: 'Ginagawang salita ng Talkhimik ang iyong mga senyas, na '
+          'mababasa at maririnig. Ipapakita ng maikling gabay na ito kung '
+          'nasaan ang lahat.',
+    ),
+    charge: (
+      title: 'I-charge at buksan',
+      body: 'I-charge ang bawat guwantes gamit ang USB-C cable. '
+          'Pagkatapos, ilipat ang switch nito sa ON.',
+    ),
+    connect: (
+      title: 'Ikonekta ang mga guwantes',
+      body: 'Buksan ang Bluetooth ng telepono, saka pindutin ang button na '
+          'ito. Kapag humingi ng pahintulot ang telepono, pindutin ang Allow.',
+    ),
+    status: (
+      title: 'Tingnan ang koneksyon',
+      body: 'Makikita rito kung nakakonekta ang mga guwantes. '
+          'Hintaying lumabas ang "connected".',
+    ),
+    settings: (
+      title: 'Sino ang nagsesenyas?',
+      body: 'Pindutin dito, saka piliin ang iyong pangalan sa Person. '
+          'Dito mo rin mapapalitan ang wika ng gabay.',
+    ),
+    calibrate: (
+      title: 'I-calibrate ang bawat guwantes',
+      body: 'Pindutin ang More, saka Calibration. Gayahin ang halimbawang '
+          'kamay bawat hakbang, para matutunan ng guwantes ang iyong kamay.',
+    ),
+    transcript: (
+      title: 'Magsenyas at makinig',
+      body: 'Gumawa ng senyas at hawakan ito. Lalabas dito ang salita, '
+          'at sasabihin ito ng telepono.',
+    ),
+    help: (
+      title: 'Kailangan ng tulong muli?',
+      body: 'Pindutin ang ? anumang oras para makita muli ang gabay na ito.',
+    ),
+    doThis: 'Gawin ito',
+    yourHand: 'Ang kamay mo',
+    replay: 'Ulitin',
+    tipStart: 'Isuot ang guwantes. Ilapat ang kamay sa mesa.',
+    tipFlat: 'Tuwid ang daliring ito. Nakalapat ang kamay sa mesa.',
+    tipBend: 'Ibaluktot pababa ang daliring ito, parang L. Hawakan.',
+    tipBendMore: 'Ibaluktot pa, hanggang sa dulo.',
+    tipStill: 'Ilapag ang guwantes sa mesa at huwag itong galawin.',
+    tipPose1: 'Nakataob ang palad, nakaturo pasulong ang mga daliri. '
+        'Huwag gumalaw.',
+    tipPose2: 'Itaas nang tuwid ang mga daliri. Huwag gumalaw.',
+    demoSemantics: (tip) => 'Halimbawa: $tip',
+    captureReady: 'Handa nang i-capture',
+    captureNotReady: 'Huwag gumalaw para maging handa',
+  );
 }

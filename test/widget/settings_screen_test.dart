@@ -45,7 +45,8 @@ void main() {
       (tester) async {
     final container = await pumpSettings(tester);
 
-    await tester.tap(find.text('English'));
+    // .first = Output language; Guide language (lower) also says English.
+    await tester.tap(find.text('English').first);
     await tester.pumpAndSettle();
 
     expect(container.read(transcriptControllerProvider).language, 'en');

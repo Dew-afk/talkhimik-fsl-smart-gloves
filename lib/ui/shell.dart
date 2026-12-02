@@ -5,6 +5,7 @@ import 'screens/collect_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/live_screen.dart';
 import 'screens/more_screen.dart';
+import 'widgets/get_started_tour.dart';
 
 /// App shell: bottom navigation with ≤ 4 labeled destinations
 /// (Home · Live · Record · More) over an IndexedStack, so switching tabs
@@ -49,8 +50,12 @@ class _AppShellState extends State<AppShell> {
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
-          for (final d in _destinations)
-            NavigationDestination(icon: Icon(d.icon), label: d.label),
+          for (final (i, d) in _destinations.indexed)
+            // The More tab is a Get started tour stop (Calibration).
+            KeyedSubtree(
+              key: i == 3 ? GuideTargets.more : null,
+              child: NavigationDestination(icon: Icon(d.icon), label: d.label),
+            ),
         ],
       ),
     );
