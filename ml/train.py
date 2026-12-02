@@ -241,6 +241,32 @@ def _bake_normalization(layers, mu, sigma):
     return layers
 
 
+def gradients(layers, Xb, yb, wb):
+    """Per-layer (dW, db) of the class-weighted mean cross-entropy."""
+    a = Xb
+    acts = [a]
+    for W, b in layers[:-1]:
+        a = np.maximum(0, a @ W + b)
+        acts.append(a)
+    W, b = layers[-1]
+    z = a @ W + b
+    e = np.exp(z - z.max(axis=1, keepdims=True))
+    g = e / e.sum(axis=1, keepdims=True)
+    g[np.arange(len(yb)), yb] -= 1
+    g *= wb[:, None] / len(yb)
+    grads = [(acts[-1].T @ g, g.sum(axis=0))]
+    dA = g @ W.T
+    for li in range(len(layers) - 2, -1, -1):
+        Wl, _ = layers[li]
+        # Through the relu that produced layer li's OUTPUT (acts[li + 1]).
+        dA = dA * (acts[li + 1] > 0)
+        grads.append((acts[li].T @ dA, dA.sum(axis=0)))
+        if li > 0:
+            dA = dA @ Wl.T
+    grads.reverse()
+    return grads
+
+
 def train_mlp(X, y, classes, X_val, y_val, seed=7, epochs=MAX_EPOCHS,
               input_has_roll_pitch=False, cols=None):
     """Adam + class weights + per-batch augmentation + early stopping.
@@ -301,34 +327,7 @@ def train_mlp(X, y, classes, X_val, y_val, seed=7, epochs=MAX_EPOCHS,
         Xs, ys, ws = X[order], y_idx[order], w_per_row[order]
         for i in range(0, n, 32):
             Xb = augment(Xs[i:i + 32])
-            yb = ys[i:i + 32]
-            wb = ws[i:i + 32]
-            # forward
-            a = Xb
-            acts = [a]
-            for W, b in layers[:-1]:
-                a = np.maximum(0, a @ W + b)
-                acts.append(a)
-            W, b = layers[-1]
-            z = a @ W + b
-            e = np.exp(z - z.max(axis=1, keepdims=True))
-            prob = e / e.sum(axis=1, keepdims=True)
-            # grads (cross-entropy, class-weighted)
-            g = prob.copy()
-            g[np.arange(len(yb)), yb] -= 1
-            g *= wb[:, None] / len(yb)
-            grads = []
-            dL = g
-            grads.append((acts[-1].T @ dL, dL.sum(axis=0)))
-            dA = dL @ W.T
-            for li in range(len(layers) - 2, -1, -1):
-                Wl, bl = layers[li]
-                if li > 0:  # hidden layers are relu; the input layer is not
-                    dA = dA * (acts[li] > 0)
-                grads.append((acts[li].T @ dA, dA.sum(axis=0)))
-                if li > 0:
-                    dA = dA @ Wl.T
-            grads.reverse()
+            grads = gradients(layers, Xb, ys[i:i + 32], ws[i:i + 32])
             # adam
             flat = [g for gr in grads for g in gr]
             for pi in range(len(params)):
