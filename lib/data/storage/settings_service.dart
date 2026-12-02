@@ -64,6 +64,16 @@ abstract interface class SettingsService {
   /// null = none saved (null also deletes it).
   Future<String?> personCalibration(String person, String hand);
   Future<void> setPersonCalibration(String person, String hand, String? json);
+
+  /// Spelling mode: recognized letters collect into one draft word that
+  /// sends after a pause (default OFF: each letter is its own bubble).
+  Future<bool> spellWords();
+  Future<void> setSpellWords(bool value);
+
+  /// Pause (ms) with no new letter before the draft word sends (1500–5000,
+  /// default 2500).
+  Future<int> spellDelayMs();
+  Future<void> setSpellDelayMs(int value);
 }
 
 /// shared_preferences implementation (Windows/web/Android all supported).
@@ -88,6 +98,8 @@ class SharedPrefsSettingsService implements SettingsService {
   static const _kStillPhrases = 'settings.stillPhrases';
   static const _kCustomWords = 'settings.customWords';
   static const _kPeople = 'settings.people';
+  static const _kSpellWords = 'settings.spellWords';
+  static const _kSpellDelayMs = 'settings.spellDelayMs';
   static String _kPersonCal(String person, String hand) =>
       'settings.personCal.$hand.$person';
 
@@ -220,4 +232,20 @@ class SharedPrefsSettingsService implements SettingsService {
       json == null
           ? _prefs.remove(_kPersonCal(person, hand))
           : _prefs.setString(_kPersonCal(person, hand), json);
+
+  @override
+  Future<bool> spellWords() async =>
+      await _prefs.getBool(_kSpellWords) ?? false;
+
+  @override
+  Future<void> setSpellWords(bool value) =>
+      _prefs.setBool(_kSpellWords, value);
+
+  @override
+  Future<int> spellDelayMs() async =>
+      await _prefs.getInt(_kSpellDelayMs) ?? 2500;
+
+  @override
+  Future<void> setSpellDelayMs(int value) =>
+      _prefs.setInt(_kSpellDelayMs, value);
 }

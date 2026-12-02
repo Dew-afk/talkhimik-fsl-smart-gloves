@@ -87,6 +87,17 @@ class InMemorySettingsService implements SettingsService {
   @override
   Future<void> setPeople(List<String> value) async => peopleList = value;
 
+  bool spellWordsFlag = false;
+  int spellDelay = 2500;
+  @override
+  Future<bool> spellWords() async => spellWordsFlag;
+  @override
+  Future<void> setSpellWords(bool value) async => spellWordsFlag = value;
+  @override
+  Future<int> spellDelayMs() async => spellDelay;
+  @override
+  Future<void> setSpellDelayMs(int value) async => spellDelay = value;
+
   final Map<String, String> personCals = {};
   @override
   Future<String?> personCalibration(String person, String hand) async =>
