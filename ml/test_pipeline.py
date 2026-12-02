@@ -7,6 +7,7 @@ Covers:
   * grouped split has no take/session leakage
   * training both variants converges on the synthetic clusters
   * exports load back and reproduce predictions within tolerance
+  * backprop matches finite differences in every layer
 """
 
 import json
@@ -358,6 +359,28 @@ def main():
         fa, fb = train.feature_matrix([a, b], "C")
         assert fa.shape == (8,) and abs(fa - fb).max() < 0.01, (fa, fb)
         print("variant C up vector OK")
+        # Backprop matches finite differences in every layer.
+        rng = np.random.default_rng(1)
+        net = [(rng.uniform(-.5, .5, (7, 32)), rng.uniform(0, .2, 32)),
+               (rng.uniform(-.5, .5, (32, 32)), rng.uniform(0, .2, 32)),
+               (rng.uniform(-.5, .5, (32, 4)), rng.uniform(0, .2, 4))]
+        xb, yb, wb = rng.uniform(-1, 1, (3, 7)), np.array([2, 0, 1]),             np.array([1.0, 0.5, 2.0])
+
+        def loss():
+            p = MLP(net, [0, 1, 2, 3]).forward(xb)[np.arange(3), yb]
+            return float((-np.log(p) * wb).mean())
+        for li, (dW, _) in enumerate(train.gradients(net, xb, yb, wb)):
+            W = net[li][0]
+            for idx in [(0, 0), (3, 2), (6, 3)]:
+                k = W[idx]
+                W[idx] = k + 1e-6
+                up = loss()
+                W[idx] = k - 1e-6
+                down = loss()
+                W[idx] = k
+                num = (up - down) / 2e-6
+                assert abs(num - dW[idx]) <= 1e-6 + 1e-4 * abs(num),                     (li, idx, num, dW[idx])
+        print("gradients OK")
         print("ALL PIPELINE TESTS PASSED")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
