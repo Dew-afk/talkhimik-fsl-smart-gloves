@@ -626,6 +626,37 @@ telemetry (20 Hz) ── signing hand (Settings → Recognition)
   confidence, top-3, votes, gate reason, last emission — the tool for
   diagnosing "nothing appears".
 
+### Spelling mode (letters build one word)
+
+- Settings → Spelling → **Spell words (group letters)**, default **OFF**
+  (OFF = the old behavior exactly: each letter is its own bubble, spoken at
+  once). **Send after** 1.5–5.0 s (default 2.5 s).
+- ON: a recognized LETTER (`VocabCategory.letter`, incl. `Ñ`, `NG`) goes
+  into a draft word (`TranscriptState.draft`, `SpellingDraft`) shown as the
+  last transcript item (`DraftBubble`): letters pop in, a caret shows the
+  word is open, a bar counts down to sending; buttons Send now / delete
+  last letter / discard (for the hearing partner: touch may not work
+  through the gloves). Every letter restarts the pause. After the pause the
+  draft becomes ONE signed bubble (`source=word`), spoken once; its
+  confidence badge is the weakest letter's. Letters are silent while
+  drafting. A word/phrase sign sends the draft first, then appears at once.
+  Clearing the transcript discards a draft; turning the mode off sends it;
+  a disconnect does not touch it (it still sends after the pause).
+- Logic lives in `TranscriptController` (the one path for glove label
+  packets, phone recognition and the mock), with one cancellable Timer.
+- **Logging (no schema change):** every letter is logged exactly as before
+  (accuracy and NFR-1 latency stay per emission). A sent word adds one row:
+  `source=word`, `wordId 0`, the word as text, the weakest confidence, and
+  `latencyMs` = the pause from the last letter to sending (NOT a latency).
+  Session summaries (event count, mean latency, % corrected) skip word
+  rows; the CSV keeps them.
+- **Chapter 3 / UAT note:** with spelling ON, a letter is SPOKEN only after
+  the pause (~2.5 s) — time the draft bubble (it shows the letter at once)
+  or run the UAT with spelling OFF. Report the send pause separately from
+  latency, like the hold-to-confirm dwell. The same letter twice (e.g. the
+  LL in "Allan") needs a release between (stabilizer), so signers must
+  relax the hand between doubled letters.
+
 ## 14. Dataset coverage (C2)
 
 - `talkhimik_dataset/index.json` is a derived cache (per label: takes,

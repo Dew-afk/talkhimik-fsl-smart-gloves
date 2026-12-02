@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/utils/csv_exporter.dart';
 import '../domain/models/log_entry.dart';
 import 'providers.dart';
+import 'transcript_controller.dart';
 
 /// One session's export-ready summary (FR-16).
 class SessionSummary {
@@ -58,7 +59,13 @@ class ExportController extends Notifier<ExportState> {
     final sessions = await store.sessions();
     final summaries = <SessionSummary>[];
     for (final session in sessions) {
-      final events = await store.eventsForSession(session.sessionId);
+      // Spelled-word rows (source=word) repeat letters already counted
+      // and carry the send pause, not a latency: keep them out of the
+      // summary (they stay in the CSV).
+      final events = [
+        for (final e in await store.eventsForSession(session.sessionId))
+          if (e.source != TranscriptController.spelledWordSource) e,
+      ];
       if (events.isEmpty) continue;
       summaries.add(SessionSummary(
         session: session,

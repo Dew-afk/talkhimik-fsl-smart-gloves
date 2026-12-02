@@ -350,6 +350,19 @@ class AppStrings {
   static const gateInvalidFinger = 'invalid finger';
   static const gateReleased = 'released';
 
+  // Spelling mode (letters build one word, sent after a pause)
+  static const spellSection = 'Spelling';
+  static const spellToggle = 'Spell words (group letters)';
+  static const spellToggleSubtitle =
+      'Signed letters build one word in a bubble, then send after a pause.';
+  static String spellDelayLabel(int ms) =>
+      'Send after ${(ms / 1000).toStringAsFixed(1)} s without a new letter';
+  static const draftSend = 'Send now';
+  static const draftDelete = 'Delete last letter';
+  static const draftDiscard = 'Discard word';
+  static const draftSending = 'Sending soon…';
+  static String draftSemantics(String word) => 'Spelling: $word';
+
   // Guide language (Settings) — the guide text itself is in [GuideText].
   static const guideLanguageSection = 'Guide language';
   static const guideLanguageHelp =

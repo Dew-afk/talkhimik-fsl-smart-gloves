@@ -107,6 +107,27 @@ void main() {
     expect(correction, endsWith(',true,1,correction,0.1.0,n/a'));
   });
 
+  test('session summaries skip spelled-word rows (they repeat letters)',
+      () async {
+    final c = makeContainer();
+    await logStore.startSession(SessionMeta(
+      sessionId: 'S-1',
+      participantId: 'P-001',
+      startedAt: DateTime(2026, 12, 2, 10),
+    ));
+    await logStore.appendEvent(sampleEvent(latencyMs: 40));
+    await logStore.appendEvent(sampleEvent(latencyMs: 60));
+    // The word row carries the send pause, not a latency.
+    await logStore.appendEvent(sampleEvent(
+        wordId: 0, latencyMs: 2500, source: 'word'));
+    c.read(exportControllerProvider);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    final summary = c.read(exportControllerProvider).summaries.single;
+    expect(summary.eventCount, 2);
+    expect(summary.meanLatencyMs, 50);
+  });
+
   test('exportSession throws for a session without events', () async {
     final c = makeContainer();
     await logStore.startSession(SessionMeta(

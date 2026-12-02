@@ -129,6 +129,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 settingsController.setGuideLanguage(selection.first),
           ),
           const SizedBox(height: 16),
+          _section(context, AppStrings.spellSection),
+          SwitchListTile(
+            key: const Key('spell-words-toggle'),
+            title: const Text(AppStrings.spellToggle),
+            subtitle: const Text(AppStrings.spellToggleSubtitle),
+            value: transcript.spellWords,
+            onChanged: (v) => transcriptController.setSpellWords(v),
+          ),
+          ListTile(
+            enabled: transcript.spellWords,
+            title: Text(AppStrings.spellDelayLabel(transcript.spellDelayMs)),
+            subtitle: Slider(
+              key: const Key('spell-delay-slider'),
+              min: 1500,
+              max: 5000,
+              divisions: 7,
+              value: transcript.spellDelayMs.toDouble().clamp(1500, 5000),
+              label: '${(transcript.spellDelayMs / 1000).toStringAsFixed(1)} s',
+              onChanged: transcript.spellWords
+                  ? (v) => transcriptController.setSpellDelayMs(v.round())
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 16),
           _section(context, AppStrings.recognitionSection),
           ListTile(
             title: const Text(AppStrings.recognitionSigningHand),
