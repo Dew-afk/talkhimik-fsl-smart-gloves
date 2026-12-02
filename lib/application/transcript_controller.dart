@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/constants/confidence.dart';
 import '../domain/models/gesture_result.dart';
 import '../domain/models/log_entry.dart';
+import '../domain/models/spelling_draft.dart';
 import '../domain/models/transcript_entry.dart';
 import '../domain/vocab/vocab_entry.dart';
 import 'providers.dart';
@@ -17,6 +18,9 @@ class TranscriptState {
     this.largeText = true, // NFR-7: large signer-facing text by default
     this.sessionId = '',
     this.participantId = '',
+    this.spellWords = false,
+    this.spellDelayMs = 2500,
+    this.draft,
   });
 
   final List<TranscriptEntry> entries;
@@ -30,12 +34,24 @@ class TranscriptState {
   final String sessionId;
   final String participantId;
 
+  /// Spelling mode (Settings): letters collect into [draft] and send as
+  /// one word after [spellDelayMs] without a new letter.
+  final bool spellWords;
+  final int spellDelayMs;
+
+  /// The word being fingerspelled, or null.
+  final SpellingDraft? draft;
+
   TranscriptState copyWith({
     List<TranscriptEntry>? entries,
     String? language,
     bool? largeText,
     String? sessionId,
     String? participantId,
+    bool? spellWords,
+    int? spellDelayMs,
+    SpellingDraft? draft,
+    bool clearDraft = false,
   }) =>
       TranscriptState(
         entries: entries ?? this.entries,
@@ -43,6 +59,9 @@ class TranscriptState {
         largeText: largeText ?? this.largeText,
         sessionId: sessionId ?? this.sessionId,
         participantId: participantId ?? this.participantId,
+        spellWords: spellWords ?? this.spellWords,
+        spellDelayMs: spellDelayMs ?? this.spellDelayMs,
+        draft: clearDraft ? null : (draft ?? this.draft),
       );
 }
 
@@ -58,6 +77,9 @@ class TranscriptController extends Notifier<TranscriptState> {
   StreamSubscription<GestureResultPacket>? _recognitionSub;
   int _nextEntryId = 1;
 
+  /// Sends the spelling draft after the pause; restarted by every letter.
+  Timer? _commitTimer;
+
   @override
   TranscriptState build() {
     final connection = ref.read(gloveConnectionProvider);
@@ -67,6 +89,7 @@ class TranscriptController extends Notifier<TranscriptState> {
     ref.onDispose(() {
       unawaited(_gestureSub?.cancel());
       unawaited(_recognitionSub?.cancel());
+      _commitTimer?.cancel();
     });
     // Log entries follow the person picked in Settings.
     ref.listen(peopleControllerProvider.select((s) => s.active),
@@ -80,6 +103,8 @@ class TranscriptController extends Notifier<TranscriptState> {
     final language = await settings.outputLanguage();
     final largeText = await settings.largeText();
     final participantId = await settings.participantId();
+    final spellWords = await settings.spellWords();
+    final spellDelayMs = await settings.spellDelayMs();
     final sessionId = newSessionId();
     await ref
         .read(logStoreProvider)
@@ -93,6 +118,8 @@ class TranscriptController extends Notifier<TranscriptState> {
       largeText: largeText,
       sessionId: sessionId,
       participantId: participantId,
+      spellWords: spellWords,
+      spellDelayMs: spellDelayMs,
     );
   }
 
@@ -102,6 +129,27 @@ class TranscriptController extends Notifier<TranscriptState> {
     final filipino = entry?.filipino ?? '(word ${packet.wordId})';
     final english = entry?.english ?? '(word ${packet.wordId})';
     final level = ConfidenceThresholds.levelFor(packet.confidence);
+    // Phone-side events carry their own provenance; glove packets derive
+    // it from the connection kind as before.
+    final source =
+        packet.source ?? (ref.read(gloveIsMockProvider) ? 'mock' : 'glove');
+
+    // Spelling mode: a letter joins the draft word instead of its own
+    // bubble. It is logged now, exactly like a bubble letter (accuracy and
+    // NFR-1 latency stay per emission); the word speaks when it sends.
+    if (state.spellWords && entry?.category == VocabCategory.letter) {
+      _appendLetter(DraftLetter(
+        wordId: packet.wordId,
+        text: filipino,
+        confidence: packet.confidence,
+        level: level,
+        source: source,
+      ));
+      _logEmission(packet, filipino, english, level, source);
+      return;
+    }
+    // A word sign ends any word being spelled before it appears.
+    if (state.draft != null) commitDraft();
 
     final transcriptEntry = TranscriptEntry(
       id: _nextEntryId++,
@@ -112,9 +160,7 @@ class TranscriptController extends Notifier<TranscriptState> {
       confidence: packet.confidence,
       confidenceLevel: level,
       alternatives: packet.alternatives,
-      // Phone-side events carry their own provenance; glove packets derive
-      // it from the connection kind as before.
-      source: packet.source ?? (ref.read(gloveIsMockProvider) ? 'mock' : 'glove'),
+      source: source,
     );
     state = state.copyWith(entries: [...state.entries, transcriptEntry]);
 
@@ -122,8 +168,13 @@ class TranscriptController extends Notifier<TranscriptState> {
     final text = state.language == 'en' ? english : filipino;
     ref.read(ttsControllerProvider.notifier).speak(text);
 
-    // Step 7: log every accepted event (FR-10, NFR-1 latency field).
-    final logEntry = GestureLogEntry(
+    _logEmission(packet, filipino, english, level, source);
+  }
+
+  /// Step 7: log every accepted event (FR-10, NFR-1 latency field).
+  void _logEmission(GestureResultPacket packet, String filipino,
+      String english, ConfidenceLevel level, String source) {
+    _appendLog(GestureLogEntry(
       participantId: state.participantId,
       sessionId: state.sessionId,
       wordId: packet.wordId,
@@ -134,10 +185,13 @@ class TranscriptController extends Notifier<TranscriptState> {
       latencyMs: packet.latencyMs,
       gloveTimestampMs: packet.gloveTimestampMs,
       receivedAt: packet.receivedAt,
-      source: transcriptEntry.source,
+      source: source,
       appVersion: ref.read(appVersionProvider),
       modelVersion: packet.modelVersion ?? 'n/a',
-    );
+    ));
+  }
+
+  void _appendLog(GestureLogEntry logEntry) {
     // Fire-and-forget: logging must never block the recognition loop.
     unawaited(ref.read(logStoreProvider).appendEvent(logEntry).then<void>(
           (_) {},
@@ -145,6 +199,106 @@ class TranscriptController extends Notifier<TranscriptState> {
             // Surface in debug only; the transcript path is unaffected.
           },
         ));
+  }
+
+  void _appendLetter(DraftLetter letter) {
+    final now = DateTime.now();
+    state = state.copyWith(
+      draft: SpellingDraft(
+        letters: [...?state.draft?.letters, letter],
+        lastLetterAt: now,
+        commitAt: now.add(Duration(milliseconds: state.spellDelayMs)),
+      ),
+    );
+    _restartTimer();
+  }
+
+  void _restartTimer() {
+    _commitTimer?.cancel();
+    _commitTimer =
+        Timer(Duration(milliseconds: state.spellDelayMs), commitDraft);
+  }
+
+  /// Sends the draft as ONE signed bubble: spoken once, logged as an extra
+  /// `source=word` row (wordId 0, latencyMs = pause after the last letter;
+  /// summaries skip these rows). No-op without a draft.
+  void commitDraft() {
+    _commitTimer?.cancel();
+    final draft = state.draft;
+    if (draft == null) return;
+    final now = DateTime.now();
+    final word = draft.word;
+    final weakest = draft.weakest;
+    state = state.copyWith(
+      clearDraft: true,
+      entries: [
+        ...state.entries,
+        TranscriptEntry(
+          id: _nextEntryId++,
+          kind: TranscriptKind.signed,
+          filipino: word,
+          english: word,
+          confidence: weakest.confidence,
+          confidenceLevel: weakest.level,
+          source: spelledWordSource,
+        ),
+      ],
+    );
+    ref.read(ttsControllerProvider.notifier).speak(word);
+    _appendLog(GestureLogEntry(
+      participantId: state.participantId,
+      sessionId: state.sessionId,
+      wordId: 0,
+      filipinoText: word,
+      englishText: word,
+      confidence: weakest.confidence,
+      confidenceLevel: _levelName(weakest.level),
+      latencyMs: now.difference(draft.lastLetterAt).inMilliseconds,
+      gloveTimestampMs: now.millisecondsSinceEpoch,
+      receivedAt: now,
+      source: spelledWordSource,
+      appVersion: ref.read(appVersionProvider),
+    ));
+  }
+
+  /// Removes the newest draft letter (the letter's log row stays: it WAS
+  /// recognized); an empty draft is discarded. Restarts the pause.
+  void deleteDraftLetter() {
+    final draft = state.draft;
+    if (draft == null) return;
+    if (draft.letters.length <= 1) {
+      discardDraft();
+      return;
+    }
+    final now = DateTime.now();
+    state = state.copyWith(
+      draft: SpellingDraft(
+        letters: draft.letters.sublist(0, draft.letters.length - 1),
+        lastLetterAt: now,
+        commitAt: now.add(Duration(milliseconds: state.spellDelayMs)),
+      ),
+    );
+    _restartTimer();
+  }
+
+  /// Drops the draft without speaking or logging a word.
+  void discardDraft() {
+    _commitTimer?.cancel();
+    if (state.draft != null) state = state.copyWith(clearDraft: true);
+  }
+
+  /// Settings: spelling mode on/off. Turning it off sends an open draft.
+  Future<void> setSpellWords(bool value) async {
+    if (!value) commitDraft();
+    await ref.read(settingsServiceProvider).setSpellWords(value);
+    state = state.copyWith(spellWords: value);
+  }
+
+  /// Settings: the pause before a draft sends (clamped 1.5–5 s).
+  Future<void> setSpellDelayMs(int value) async {
+    final ms = value.clamp(1500, 5000);
+    await ref.read(settingsServiceProvider).setSpellDelayMs(ms);
+    state = state.copyWith(spellDelayMs: ms);
   }
 
   /// FR-7: what the hearing partner typed, shown large to the signer.
@@ -235,7 +389,11 @@ class TranscriptController extends Notifier<TranscriptState> {
   }
 
   /// FR-3: clears the transcript view only — logged events stay (FR-10).
-  void clear() => state = state.copyWith(entries: const []);
+  /// An open spelling draft is discarded (never speak a half word).
+  void clear() {
+    _commitTimer?.cancel();
+    state = state.copyWith(entries: const [], clearDraft: true);
+  }
 
   /// FR-3 re-read: speak one bubble again (respects mute).
   void reRead(int entryId) {
@@ -260,6 +418,9 @@ class TranscriptController extends Notifier<TranscriptState> {
     await ref.read(settingsServiceProvider).setLargeText(largeText);
     state = state.copyWith(largeText: largeText);
   }
+
+  /// [TranscriptEntry.source] / log source of a sent spelled word.
+  static const spelledWordSource = 'word';
 
   static String _levelName(ConfidenceLevel level) => switch (level) {
         ConfidenceLevel.high => 'green',
