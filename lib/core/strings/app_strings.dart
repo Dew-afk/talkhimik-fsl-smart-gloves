@@ -127,6 +127,7 @@ class AppStrings {
   static const calibrationTitle = 'Calibration';
   static const calibrationPickHand = 'Choose the glove to calibrate';
   static const calibrationStart = 'Start calibration';
+  static const calibrationStartShort = 'Start';
   static const calibrationAbort = 'Cancel';
   static const calibrationCapture = 'Capture';
   static const calibrationCapturing = 'Capturing…';
@@ -134,6 +135,7 @@ class AppStrings {
   static const calibrationSavedTitle = 'Calibration profile saved';
   static const calibrationNoProfile = 'No calibration profile yet.';
   static const calibrationProfileSummary = 'Current profile';
+  static String calibrationStepOf(int step) => 'Step $step of 10';
   static const calibrationSpanReject = 'Bend further and try again.';
   static const calibrationWiringWarning = 'Check the wiring on this finger.';
   static const calibrationUnknownCommand = 'The glove did not understand '

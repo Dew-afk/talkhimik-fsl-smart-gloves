@@ -91,6 +91,28 @@ double wrap180(double deg) {
   return d > 180 ? d - 360 : d;
 }
 
+/// How a [HandView] frames and labels the hand.
+enum HandViewPreset {
+  /// Live / Home: camera behind the wrist, every fingertip badged, fingers
+  /// tinted by bend angle.
+  standard,
+
+  /// Calibration: a side view from the thumb side, a little above the hand,
+  /// so a curl toward the palm drops below the hand in profile (seen from
+  /// above it hides under the palm), a tighter fit (bigger hand; the pose is constrained to a hand
+  /// on a table), neutral skin with the current finger highlighted, and a
+  /// label only on that finger, placed outside the hand.
+  calibration;
+
+  /// Default camera orbit for [hand] (yaw mirrors for the left hand).
+  (double yaw, double tilt) orbitFor(GloveHand hand) => switch (this) {
+        standard => (0, 0),
+        calibration => (hand == GloveHand.left ? -100 : 100, -30),
+      };
+
+  double get zoom => this == calibration ? 1.6 : 1;
+}
+
 /// One hand's panel: header band + calibration chip, then the live 3D hand
 /// with per-finger badges. Drag to orbit the camera 360° around the hand
 /// (it keeps tracking the glove); double-tap or "Reset view" to return.
@@ -106,6 +128,7 @@ class HandView extends StatefulWidget {
     this.ghost,
     this.highlightFinger,
     this.size,
+    this.preset = HandViewPreset.standard,
   });
 
   /// Latest pose from telemetry (the view animates toward it).
@@ -137,6 +160,9 @@ class HandView extends StatefulWidget {
   /// the calibration screen's side-by-side demo / live pair.
   final double? size;
 
+  /// Camera, fit and labels (see [HandViewPreset]); Reset view returns to it.
+  final HandViewPreset preset;
+
   @override
   State<HandView> createState() => _HandViewState();
 }
@@ -148,12 +174,21 @@ class _HandViewState extends State<HandView>
   late Quat _orientation;
   late Quat _targetOrientation;
   late double _heldRoll;
-  double _orbitYaw = 0;
-  double _orbitTilt = 0;
+  late double _orbitYaw;
+  late double _orbitTilt;
+
+  (double, double) get _home => widget.preset.orbitFor(widget.target.handedness);
+
+  void _goHome() {
+    final (yaw, tilt) = _home;
+    _orbitYaw = yaw;
+    _orbitTilt = tilt;
+  }
 
   @override
   void initState() {
     super.initState();
+    _goHome();
     _current = widget.target;
     _heldRoll = widget.target.rollDeg;
     _retarget();
@@ -201,6 +236,10 @@ class _HandViewState extends State<HandView>
   @override
   void didUpdateWidget(HandView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.preset != widget.preset ||
+        oldWidget.target.handedness != widget.target.handedness) {
+      _goHome();
+    }
     _retarget();
     // A new telemetry target wakes the ticker if it had converged.
     if (!_converged && !_ticker.isActive) _ticker.start();
@@ -212,10 +251,7 @@ class _HandViewState extends State<HandView>
     super.dispose();
   }
 
-  void _resetView() => setState(() {
-        _orbitYaw = 0;
-        _orbitTilt = 0;
-      });
+  void _resetView() => setState(_goHome);
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +279,7 @@ class _HandViewState extends State<HandView>
             text: TalkhimikText.of(context),
             // Angle text under the badges must stay legible in both themes.
             mutedText: scheme.onSurfaceVariant,
+            preset: widget.preset,
           ),
         ),
       ),
@@ -258,7 +295,7 @@ class _HandViewState extends State<HandView>
       child: stage,
     );
     if (!widget.compact) {
-      final rotated = _orbitYaw != 0 || _orbitTilt != 0;
+      final rotated = (_orbitYaw, _orbitTilt) != _home;
       stage = Stack(
         children: [
           // Claims only drags that START on the hand, so tab swipes and
@@ -306,7 +343,11 @@ class _HandViewState extends State<HandView>
         if (!widget.compact && widget.title != null)
           HeaderBand(title: widget.title!, chipLabel: widget.chipLabel),
         Container(
-          margin: EdgeInsets.symmetric(horizontal: widget.compact ? 0 : 8),
+          margin: EdgeInsets.symmetric(
+              horizontal: widget.compact ||
+                      widget.preset == HandViewPreset.calibration
+                  ? 0
+                  : 8),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -341,6 +382,7 @@ class HandPainter extends CustomPainter {
     required this.text,
     this.compact = false,
     this.mutedText = const Color(0xFF4A4944),
+    this.preset = HandViewPreset.standard,
   });
 
   final HandPose pose;
@@ -368,15 +410,26 @@ class HandPainter extends CustomPainter {
   /// Angle-label color under the badges (theme-dependent for dark mode).
   final Color mutedText;
 
+  final HandViewPreset preset;
+
+  bool get _calibration => preset == HandViewPreset.calibration;
+
   static const _initials = ['T', 'P', 'M', 'R', 'P'];
   static const _skin = Color(0xFFE8C39E);
   static const _grey = Color(0xFF9E9E9E);
 
   /// Fingertip screen positions for [pose] (default camera, no orbit).
-  static List<Offset> fingerTipOffsets(Size size, HandPose pose) {
+  static List<Offset> fingerTipOffsets(Size size, HandPose pose) =>
+      fingerTipOffsetsFor(size, pose);
+
+  /// Fingertip screen positions with a preset's default camera and fit.
+  static List<Offset> fingerTipOffsetsFor(Size size, HandPose pose,
+      {HandViewPreset preset = HandViewPreset.standard}) {
     final mesh = HandMesh.build(pose.fingerDeg,
         left: pose.handedness == GloveHand.left);
-    final p = HandProjector(size, pose.orientation);
+    final (yaw, tilt) = preset.orbitFor(pose.handedness);
+    final p = HandProjector(size, pose.orientation,
+        orbitYawDeg: yaw, orbitTiltDeg: tilt, zoom: preset.zoom);
     return [for (final t in mesh.tips) p.project(p.toView(t))];
   }
 
@@ -399,8 +452,12 @@ class HandPainter extends CustomPainter {
     final left = pose.handedness == GloveHand.left;
     final q = orientation ?? pose.orientation;
     HandProjector projector(Quat o) => HandProjector(size, o,
-        orbitYawDeg: orbitYawDeg, orbitTiltDeg: orbitTiltDeg);
+        orbitYawDeg: orbitYawDeg,
+        orbitTiltDeg: orbitTiltDeg,
+        zoom: preset.zoom);
     final main = projector(q);
+    // The tighter calibration fit may reach the edge at odd angles: clip.
+    if (preset.zoom > 1) canvas.clipRect(Offset.zero & size);
 
     // Ghost first so the live hand paints over it.
     final g = ghost;
@@ -425,8 +482,11 @@ class HandPainter extends CustomPainter {
         if (uncalibrated) return _grey;
         if (part < 0) return _skin;
         if (part == highlightFinger) {
-          return Color.lerp(_skin, tokens.headerDark, 0.6)!;
+          return Color.lerp(_skin, tokens.headerDark,
+              _calibration ? 0.5 : 0.6)!;
         }
+        // Calibration: a plain hand, so the highlighted finger stands out.
+        if (_calibration) return _skin;
         return Color.lerp(_skin, fingerColorFor(pose.fingerDeg[part]), 0.45)!;
       },
       wireframeMask: pose.invalidMask & 0x1F,
@@ -441,7 +501,7 @@ class HandPainter extends CustomPainter {
       if (pose.fingerDeg[i] > pose.fingerDeg[maxIndex]) maxIndex = i;
     }
     final glowRadius = size.shortestSide * 0.17;
-    if (pose.fingerDeg[maxIndex] > 60 && !uncalibrated) {
+    if (pose.fingerDeg[maxIndex] > 60 && !uncalibrated && !_calibration) {
       canvas.drawCircle(
         tips[maxIndex],
         glowRadius,
@@ -473,14 +533,101 @@ class HandPainter extends CustomPainter {
           text.caption!.copyWith(color: AppColors.warning));
     }
 
-    if (!compact) {
-      for (var i = 0; i < 5; i++) {
-        _drawBadge(canvas, tips[i], _initials[i], pose.fingerDeg[i].round(),
-            invalid: pose.invalidMask & (1 << i) != 0,
-            weak: pose.weakMask & (1 << i) != 0,
-            highlighted: i == highlightFinger);
-      }
+    if (compact) return;
+    if (_calibration) {
+      _paintCalibrationLabels(canvas, size, main, mesh, tips);
+      return;
     }
+    for (var i = 0; i < 5; i++) {
+      _drawBadge(canvas, tips[i], _initials[i], pose.fingerDeg[i].round(),
+          invalid: pose.invalidMask & (1 << i) != 0,
+          weak: pose.weakMask & (1 << i) != 0,
+          highlighted: i == highlightFinger);
+    }
+  }
+
+  /// Where the last paint put the highlighted finger's label (null: none).
+  /// For the layout test.
+  @visibleForTesting
+  Rect? get lastLabelRect => _lastLabelRect;
+  Rect? _lastLabelRect;
+
+  /// Calibration labels, placed OUTSIDE the hand: a small dot on every
+  /// fingertip, and for the highlighted finger a big ringed marker plus one
+  /// pill ("P 62° → 90°" when a target ghost is shown), pushed outward past
+  /// the fingertip with a leader line. (All five angles are listed under
+  /// the live hand as chips: in this side view the fingertips sit too close
+  /// together for five tags without covering the fingers.)
+  void _paintCalibrationLabels(Canvas canvas, Size size, HandProjector main,
+      HandMesh mesh, List<Offset> tips) {
+    _lastLabelRect = null;
+    const white = Color(0xFFFFFFFF);
+    final h = highlightFinger;
+    for (var i = 0; i < 5; i++) {
+      if (i == h) continue;
+      canvas.drawCircle(tips[i], 3.5, Paint()..color = tokens.headerDark);
+      canvas.drawCircle(
+          tips[i],
+          3.5,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = white);
+    }
+    if (h == null) return;
+
+    final invalid = pose.invalidMask & (1 << h) != 0;
+    final ink = invalid ? const Color(0xFF8A8883) : tokens.headerDark;
+    final now = pose.fingerDeg[h].round();
+    final target = ghost?.fingerDeg[h].round();
+    final label = invalid
+        ? '${_initials[h]} ✗'
+        : target == null
+            ? '${_initials[h]} $now°'
+            : '${_initials[h]} $now° → $target°';
+    final painter = TextPainter(
+      text: TextSpan(
+          text: label,
+          style: text.badge!.copyWith(
+              fontSize: 15, fontWeight: FontWeight.w800, color: white)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final w = painter.width + 18;
+    final ht = painter.height + 10;
+
+    // Outward = from the palm center through the fingertip, on screen.
+    final palm = main.project(main.toView(Vec3.zero));
+    final tip = tips[h];
+    var dir = tip - palm;
+    dir = dir.distance < 1e-3 ? const Offset(0, -1) : dir / dir.distance;
+    final tipRadius = main.pixels(0.09, main.toView(mesh.tips[h]));
+    final reach = tipRadius + 14 + (dir.dx.abs() * w + dir.dy.abs() * ht) / 2;
+    var center = tip + dir * reach;
+    center = Offset(center.dx.clamp(w / 2 + 2, size.width - w / 2 - 2),
+        center.dy.clamp(ht / 2 + 2, size.height - ht / 2 - 2));
+    final rect = Rect.fromCenter(center: center, width: w, height: ht);
+    _lastLabelRect = rect;
+
+    // Leader line to the pill's nearest edge, then the big marker on top.
+    final edge = Offset(
+        tip.dx.clamp(rect.left, rect.right), tip.dy.clamp(rect.top, rect.bottom));
+    canvas.drawLine(tip, edge,
+        Paint()
+          ..color = ink
+          ..strokeWidth = 2);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(ht / 2)),
+        Paint()..color = ink);
+    painter.paint(
+        canvas, rect.center - Offset(painter.width / 2, painter.height / 2));
+    canvas.drawCircle(tip, 7.5, Paint()..color = ink);
+    canvas.drawCircle(
+        tip,
+        7.5,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = white);
   }
 
   void _drawBadge(Canvas canvas, Offset tip, String initial, int angle,
@@ -536,5 +683,6 @@ class HandPainter extends CustomPainter {
       oldDelegate.highlightFinger != highlightFinger ||
       oldDelegate.uncalibrated != uncalibrated ||
       oldDelegate.tokens != tokens ||
-      oldDelegate.compact != compact;
+      oldDelegate.compact != compact ||
+      oldDelegate.preset != preset;
 }

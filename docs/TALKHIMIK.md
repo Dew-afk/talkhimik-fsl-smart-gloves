@@ -228,7 +228,11 @@ Two hand panels (side-by-side wide, tabbed L/R on phones), driven by
 `liveControllerProvider` (HandState per hand: latest packets, wrap-safe
 seq-gap loss, trailing-second update rate, mismatch flag):
 
-- **HandView** — CustomPainter, 3-segment fingers, mirrored left, yaw
+- **HandView** — CustomPainter over a procedural mesh (`hand3d/`): one
+  continuous tube per finger (joint rings angled halfway between bones,
+  slight knuckle bulge), palm with knuckle ridge and thumb pad, nails, smooth
+  per-vertex shading (key + fill + rim light; ~2.8k triangles, ~1.1k
+  compact), mirrored left, yaw
   in-plane + roll/pitch skew, ticker low-pass (roll/yaw take the shortest arc across ±180°), invalid ✗ / uncalibrated
   desaturated / stale 40 % opacity
 - Finger bars (0–90°, invalid dimmed, weak amber) · raw ADC + Ω details
@@ -260,6 +264,25 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 
 ### Visual guide (demo hand beside your hand)
 
+- **Calibration view** (`HandViewPreset.calibration`, both hands): camera
+  from the thumb side a little above the hand (orbit yaw ±100°, tilt −30°)
+  so a finger curling toward the palm drops below the hand in profile (from
+  above it hides under the palm); 1.6× zoom (the hand is on a table, so the
+  any-rotation fit is not needed; the stage clips at odd angles); plain skin
+  with the current finger highlighted; Reset view returns to this view. The
+  live hand ignores yaw here (gyro-only, drifts). Labels: a dot on each
+  fingertip and ONE pill for the current finger, pushed outward past the
+  tip with a leader line (`P 62° → 90°` on the live hand, `P 90°` on the
+  demo), with a big ringed marker on that fingertip. Under the live hand,
+  a row of chips lists every finger's live angle (T P M R P, the current
+  one filled; "–" without frames) — in the side view the fingertips sit too
+  close together for five floating tags. Live/Home keep the standard view,
+  badges and angle tint.
+- Layout: stages run edge to edge in the cards (≈ 160 dp per hand at
+  360 dp, was 126); a step-dots row (T P M R P × flat/bend) replaces the
+  ring; Capture (flex 3) and Cancel (flex 2) sit in a sticky bottom bar.
+  The hand picker cards gained a Start button (same action as the tap).
+
 - Each instruction shows a **"Do this" demo card** (left) beside the
   live **"Your hand"** card (right; the existing ghost hand: telemetry +
   target ghost + highlighted finger, keys `guide-hand-<hand>`). Same size,
@@ -268,7 +291,7 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 - `lib/ui/widgets/calibration_demo.dart`: `CalibrationDemo` (own
   `AnimationController`, never reads the glove) and `GuidePair` (side by
   side; stacks, demo on top, when a hand would be < 110 dp or text scale
-  > 1.6; hand capped at 150 dp so Capture/Cancel fit a 360×640 screen).
+  > 1.6; hand capped at 220 dp on wide screens).
 - Poses: step 0 relax-flat; odd steps the finger lifts then lies straight;
   even steps it bends to 90° and holds (held longer after error 3, tip
   "Bend it more"). Motion sensor card: stillness (still on a table), Pose 1

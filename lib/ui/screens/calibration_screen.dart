@@ -71,29 +71,45 @@ class _Idle extends ConsumerWidget {
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         for (final hand in const [GloveHand.left, GloveHand.right])
-          Card(
-            child: ListTile(
-              leading: Icon(hand == GloveHand.left
-                  ? Icons.back_hand_outlined
-                  : Icons.back_hand),
-              title: Text(hand == GloveHand.left
-                  ? AppStrings.leftHandLabel
-                  : AppStrings.rightHandLabel),
-              subtitle: Text(
-                  '${AppStrings.calibrationProfileSummary}: '
-                  '${summary == null ? AppStrings.calibrationNoProfile : 'cal_id ${summary.calibrationId} · fw ${summary.firmwareVersion}'}'),
-              onTap: () async {
+          Builder(builder: (context) {
+            Future<void> start() async {
+              await ref
+                  .read(calibrationControllerProvider.notifier)
+                  .loadCached(hand);
+              if (context.mounted) {
                 await ref
                     .read(calibrationControllerProvider.notifier)
-                    .loadCached(hand);
-                if (context.mounted) {
-                  await ref
-                      .read(calibrationControllerProvider.notifier)
-                      .start(hand);
-                }
-              },
-            ),
-          ),
+                    .start(hand);
+              }
+            }
+
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                contentPadding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+                leading: CircleAvatar(
+                  backgroundColor: scheme.primaryContainer,
+                  foregroundColor: scheme.onPrimaryContainer,
+                  // The left glove's icon is mirrored, like the hand.
+                  child: Transform.flip(
+                    flipX: hand == GloveHand.left,
+                    child: const Icon(Icons.back_hand_outlined),
+                  ),
+                ),
+                title: Text(hand == GloveHand.left
+                    ? AppStrings.leftHandLabel
+                    : AppStrings.rightHandLabel),
+                subtitle: Text(
+                    '${AppStrings.calibrationProfileSummary}: '
+                    '${summary == null ? AppStrings.calibrationNoProfile : 'cal_id ${summary.calibrationId} · fw ${summary.firmwareVersion}'}'),
+                trailing: FilledButton.tonal(
+                  onPressed: start,
+                  child: const Text(AppStrings.calibrationStartShort),
+                ),
+                onTap: start,
+              ),
+            );
+          }),
         if (summary != null) ...[
           const SizedBox(height: 12),
           _SummaryTable(table: summary),
@@ -309,50 +325,19 @@ class _Running extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    final body = ListView(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       children: [
-        // Progress ring (n of 10) in the brand gradient — driven only by
-        // STATUS.step, easing toward each new value. Small and inline so
-        // the demo pair and Capture fit on one phone screen.
-        Row(
-          children: [
-            TweenAnimationBuilder<double>(
-              tween: Tween(
-                  begin: 0, end: state.step == 0 ? 0 : state.step / 10),
-              duration: TalkhimikMotion.of(context).resolve(
-                  context, TalkhimikMotion.values.quick),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, _) => SizedBox(
-                width: 40,
-                height: 40,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CustomPaint(
-                      size: const Size(40, 40),
-                      painter: _ProgressRingPainter(
-                        fraction: value,
-                        gradient: AppColors.deepGradient,
-                        trackColor: scheme.surfaceContainerHighest,
-                      ),
-                    ),
-                    Text('${state.step}', style: text.labelMedium),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                state.step == 0
-                    ? AppStrings.calibrationStart
-                    : '${AppStrings.calibrationProfileSummary}: '
-                        'step ${state.step}/10',
-                style: text.titleMedium,
-              ),
-            ),
-          ],
+        // Where we are: every finger, flat then bend (driven only by
+        // STATUS.step — the glove decides).
+        _StepDots(step: state.step),
+        const SizedBox(height: 4),
+        Text(
+          state.step == 0
+              ? AppStrings.calibrationStart
+              : AppStrings.calibrationStepOf(state.step),
+          textAlign: TextAlign.center,
+          style: text.titleSmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
         // Demo ("do this", with the instruction inside) beside the live
@@ -427,30 +412,123 @@ class _Running extends ConsumerWidget {
                     ?.copyWith(color: scheme.onErrorContainer)),
           ),
         ],
-        const SizedBox(height: 16),
-        PressScale(
-          onTap: (state.step == 0 || state.capturePending)
-              ? null
-              : () async {
-                  await ref
-                      .read(calibrationControllerProvider.notifier)
-                      .capture();
-                  // Accepted captures get a light haptic tick; a
-                  // rejection (error 3) stays quiet.
-                  final current =
-                      ref.read(calibrationControllerProvider);
-                  if (current.error != AppStrings.calibrationSpanReject) {
-                    HapticFeedback.selectionClick();
-                  }
-                },
-          child: _CaptureButton(state: state, guide: guide),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: controller.cancel,
-          child: const Text(AppStrings.calibrationAbort),
+      ],
+    );
+
+    // Capture and Cancel live in a bar pinned to the bottom, so they are
+    // always reachable however tall the guide above grows (large text).
+    return Column(
+      children: [
+        Expanded(child: body),
+        Material(
+          color: scheme.surface,
+          elevation: 3,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: PressScale(
+                      onTap: (state.step == 0 || state.capturePending)
+                          ? null
+                          : () async {
+                              await ref
+                                  .read(calibrationControllerProvider.notifier)
+                                  .capture();
+                              // Accepted captures get a light haptic tick; a
+                              // rejection (error 3) stays quiet.
+                              final current =
+                                  ref.read(calibrationControllerProvider);
+                              if (current.error !=
+                                  AppStrings.calibrationSpanReject) {
+                                HapticFeedback.selectionClick();
+                              }
+                            },
+                      child: _CaptureButton(state: state, guide: guide),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton(
+                      onPressed: controller.cancel,
+                      child: const Text(AppStrings.calibrationAbort),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// Calibration progress: one column per finger (T P M R P), each with a
+/// flat and a bend pill — done, current, or still to do.
+class _StepDots extends StatelessWidget {
+  const _StepDots({required this.step});
+
+  /// STATUS step 1–10 (0 = waiting for the glove).
+  final int step;
+
+  static const _initials = ['T', 'P', 'M', 'R', 'P'];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    Widget pill(int s) {
+      final done = step > s;
+      final current = step == s;
+      return AnimatedContainer(
+        duration: TalkhimikMotion.of(context)
+            .resolve(context, TalkhimikMotion.values.quick),
+        width: 18,
+        height: 10,
+        margin: const EdgeInsets.symmetric(horizontal: 1.5),
+        decoration: BoxDecoration(
+          color: done
+              ? scheme.primary
+              : current
+                  ? scheme.primaryContainer
+                  : scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(5),
+          border: current ? Border.all(color: scheme.primary, width: 2) : null,
+        ),
+      );
+    }
+
+    return Semantics(
+      label: step == 0
+          ? AppStrings.calibrationStart
+          : AppStrings.calibrationStepOf(step),
+      child: ExcludeSemantics(
+        child: Row(
+          key: const Key('calibration-step-dots'),
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            for (var f = 0; f < 5; f++)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_initials[f],
+                      style: text.labelMedium?.copyWith(
+                          fontWeight: step > 0 && (step - 1) ~/ 2 == f
+                              ? FontWeight.w800
+                              : FontWeight.w500)),
+                  const SizedBox(height: 2),
+                  // Odd steps are flat, even steps bend: steps 2f+1, 2f+2.
+                  Row(children: [pill(2 * f + 1), pill(2 * f + 2)]),
+                ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -607,10 +685,21 @@ class _LiveGuideHand extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final live =
         ref.watch(liveControllerProvider.select((l) => l.forHand(hand)));
-    final pose = HandPose.fromTelemetry(live.telemetry, hand,
+    final raw = HandPose.fromTelemetry(live.telemetry, hand,
         weakMask: live.calInfo?.weakMask ?? 0);
-    return HandView(
+    // Yaw is gyro-only and drifts; ignore it here so the side view stays
+    // put while the hand rests on the table (roll/pitch still shown).
+    final pose = HandPose(
+      fingerDeg: raw.fingerDeg,
+      rollDeg: raw.rollDeg,
+      pitchDeg: raw.pitchDeg,
+      handedness: raw.handedness,
+      invalidMask: raw.invalidMask,
+      weakMask: raw.weakMask,
+    );
+    final view = HandView(
       key: Key('guide-hand-${hand.name}'),
+      preset: HandViewPreset.calibration,
       target: pose,
       ghost: ghost?.call(pose),
       highlightFinger: highlightFinger,
@@ -618,6 +707,102 @@ class _LiveGuideHand extends ConsumerWidget {
       size: size,
       stale: live.isStaleAt(DateTime.now()),
       uncalibrated: live.uncalibrated,
+    );
+    if (compact) return view;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        view,
+        _AngleChips(
+          hand: hand,
+          degrees: live.telemetry == null ? null : pose.fingerDeg,
+          invalidMask: pose.invalidMask,
+          highlight: highlightFinger,
+        ),
+      ],
+    );
+  }
+}
+
+/// Every finger's live angle under the live hand: T P M R P chips, the
+/// finger being calibrated filled and bigger. Readable at a glance and
+/// never on top of the hand.
+class _AngleChips extends StatelessWidget {
+  const _AngleChips({
+    required this.hand,
+    required this.degrees,
+    required this.invalidMask,
+    required this.highlight,
+  });
+
+  final GloveHand hand;
+
+  /// Null while no frames arrive (shown as "–").
+  final List<double>? degrees;
+  final int invalidMask;
+  final int? highlight;
+
+  static const _initials = ['T', 'P', 'M', 'R', 'P'];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    String value(int i) {
+      if (degrees == null) return '–';
+      if (invalidMask & (1 << i) != 0) return '✗';
+      return '${degrees![i].round()}°';
+    }
+
+    return Padding(
+      key: Key('angle-chips-${hand.name}'),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+      child: Row(
+        children: [
+          for (var i = 0; i < 5; i++)
+            Expanded(
+              flex: i == highlight ? 5 : 4,
+              child: Semantics(
+                label: '${fingerNames[i]} ${value(i)}',
+                child: ExcludeSemantics(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    decoration: BoxDecoration(
+                      color: i == highlight
+                          ? scheme.primary
+                          : scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_initials[i],
+                            style: text.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: i == highlight
+                                    ? scheme.onPrimary
+                                    : scheme.onSurfaceVariant)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(value(i),
+                              style: (i == highlight
+                                      ? text.titleSmall
+                                      : text.labelMedium)
+                                  ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: i == highlight
+                                          ? scheme.onPrimary
+                                          : scheme.onSurface)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -678,45 +863,6 @@ class _Done extends ConsumerWidget {
 
 /// Per-finger summary: valid ✓/✗, weak ⚠, flat Ω, 90° Ω, span counts
 /// (master §4.4). Source: the mirrored CAL_INFO — nothing else.
-class _ProgressRingPainter extends CustomPainter {
-  const _ProgressRingPainter({
-    required this.fraction,
-    required this.gradient,
-    required this.trackColor,
-  });
-
-  final double fraction;
-  final Gradient gradient;
-  final Color trackColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = 8.0;
-    final rect = Offset.zero & size;
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..color = trackColor;
-    canvas.drawArc(rect.deflate(stroke / 2), 0, 2 * math.pi, false, track);
-
-    final progress = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round
-      ..shader = gradient
-          .createShader(rect.deflate(stroke / 2))
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect.deflate(stroke / 2), -math.pi / 2,
-        2 * math.pi * fraction, false, progress);
-  }
-
-  @override
-  bool shouldRepaint(_ProgressRingPainter oldDelegate) =>
-      oldDelegate.fraction != fraction ||
-      oldDelegate.gradient != gradient ||
-      oldDelegate.trackColor != trackColor;
-}
-
 class _SummaryTable extends StatelessWidget {
   const _SummaryTable({required this.table});
 
