@@ -186,6 +186,7 @@ class _CalibrationDemoState extends State<CalibrationDemo>
                 highlightFinger: _showsFinger ? widget.finger : null,
                 compact: widget.compact,
                 size: widget.size,
+                preset: HandViewPreset.calibration,
               ),
             ),
           ),
@@ -239,12 +240,12 @@ class GuidePair extends StatelessWidget {
   /// Below this hand size the pair stacks instead of shrinking further.
   static const minSideBySideHand = 110.0;
 
-  /// Cap, so the pair plus Capture/Cancel fit one phone screen.
-  static const maxHand = 150.0;
-  static const _gap = 12.0;
+  /// Cap for wide screens; phones are limited by their width.
+  static const maxHand = 220.0;
+  static const _gap = 8.0;
 
-  // Card padding (8 each side) + HandView's own 8 dp side margins.
-  static const _chrome = 32.0;
+  // The hand stage runs edge to edge inside the card: only the border.
+  static const _chrome = 4.0;
 
   @override
   Widget build(BuildContext context) {
@@ -271,22 +272,28 @@ class GuidePair extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(color: scheme.primary, width: 1.5),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                child: Wrap(
                   spacing: 6,
                   runSpacing: 2,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [badgeChip, ?title],
                 ),
-                const SizedBox(height: 4),
-                Center(child: demo(size)),
-                ...caption,
-              ],
-            ),
+              ),
+              Center(child: demo(size)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: caption,
+                ),
+              ),
+            ],
           ),
         );
 
@@ -297,18 +304,16 @@ class GuidePair extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(color: scheme.outlineVariant),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(yourHandLabel, style: text.labelLarge),
-                ),
-                Center(child: live(size)),
-              ],
-            ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                child: Text(yourHandLabel, style: text.labelLarge),
+              ),
+              Center(child: live(size)),
+            ],
           ),
         );
 
@@ -316,7 +321,7 @@ class GuidePair extends StatelessWidget {
       final half = (constraints.maxWidth - _gap) / 2;
       final hand = compact ? null : math.min(half - _chrome, maxHand);
       final sideBySide = compact
-          ? half >= 100 + _chrome && !bigText
+          ? half >= 100 + 2 * _chrome && !bigText
           : hand! >= minSideBySideHand && !bigText;
       if (sideBySide) {
         return Row(

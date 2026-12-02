@@ -110,6 +110,12 @@ void main() {
     await startStep(tester, 1);
 
     expect(find.byKey(const Key('guide-pair-row')), findsOneWidget);
+    // Both hands are big enough to see a bend (126 dp before the redesign).
+    for (final key in ['demo-hand-left', 'guide-hand-left']) {
+      expect(tester.getSize(find.byKey(Key(key))).width,
+          greaterThanOrEqualTo(156),
+          reason: key);
+    }
     for (final label in [
       AppStrings.calibrationCapture,
       AppStrings.calibrationAbort,
@@ -232,6 +238,110 @@ void main() {
     // The protocol prompt itself is unchanged.
     expect(find.text(AppStrings.calibrationFlatPrompt('thumb')),
         findsOneWidget);
+  });
+
+  testWidgets('both hands use the calibration view; Reset returns to it',
+      (tester) async {
+    await tester.pumpWidget(screen());
+    await startStep(tester, 3);
+
+    for (final key in ['demo-hand-left', 'guide-hand-left']) {
+      final p = painterIn(tester, find.byKey(Key(key)));
+      expect(p.preset, HandViewPreset.calibration, reason: key);
+      expect((p.orbitYawDeg, p.orbitTiltDeg),
+          HandViewPreset.calibration.orbitFor(GloveHand.left));
+    }
+
+    final live = find.byKey(const Key('guide-hand-left'));
+    // Many small moves, like a finger: a one-step drag only wins the
+    // gesture from the scrolling list and delivers no movement.
+    await tester.timedDrag(
+        find.descendant(of: live, matching: find.byType(CustomPaint)).first,
+        const Offset(120, 0),
+        const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(painterIn(tester, live).orbitYawDeg, isNot(-100));
+    await tester.tap(find.descendant(
+        of: live, matching: find.byKey(const Key('hand-reset-view'))));
+    await tester.pumpAndSettle();
+    expect(painterIn(tester, live).orbitYawDeg, -100);
+  });
+
+  testWidgets('the live hand ignores drifting yaw on this screen',
+      (tester) async {
+    await tester.pumpWidget(screen());
+    await startStep(tester, 1);
+    glove.emitTelemetry(TelemetryPacket(
+      hand: GloveHand.left,
+      seq: 1,
+      angles: const [0, 0, 0, 0, 0],
+      rollDeg: 4,
+      pitchDeg: -3,
+      yawDeg: 73,
+      rawAdc: const [2000, 2000, 2000, 2000, 2000],
+      calibrationId: 1,
+      quality: 0x1F,
+      receivedAt: DateTime.now(),
+    ));
+    await tester.pumpAndSettle();
+    final p = painterIn(tester, find.byKey(const Key('guide-hand-left')));
+    expect(p.pose.yawDeg, 0);
+    expect(p.pose.rollDeg, closeTo(4, 0.1)); // packed to 0.01 rad-ish
+  });
+
+  testWidgets('one label, on the highlighted finger, clear of the finger',
+      (tester) async {
+    await tester.pumpWidget(screen());
+    await startStep(tester, 4); // pointer, 90°
+
+    final p = painterIn(tester, find.byKey(const Key('guide-hand-left')));
+    final rect = p.lastLabelRect;
+    expect(rect, isNotNull);
+    // The label sits outside the fingertip it points at.
+    final tip = HandPainter.fingerTipOffsetsFor(
+        tester.getSize(find.descendant(
+            of: find.byKey(const Key('guide-hand-left')),
+            matching: find.byType(CustomPaint))),
+        p.pose,
+        preset: HandViewPreset.calibration)[1];
+    expect(rect!.inflate(-2).contains(tip), isFalse);
+  });
+
+  testWidgets('every finger live angle is listed under your hand',
+      (tester) async {
+    await tester.pumpWidget(screen());
+    await startStep(tester, 4);
+    final chips = find.byKey(const Key('angle-chips-left'));
+    expect(chips, findsOneWidget);
+    expect(find.descendant(of: chips, matching: find.text('–')),
+        findsNWidgets(5)); // no frames yet
+
+    glove.emitTelemetry(TelemetryPacket(
+      hand: GloveHand.left,
+      seq: 1,
+      angles: const [3, 62, 4, 1, 0],
+      rollDeg: 0,
+      pitchDeg: 0,
+      yawDeg: 0,
+      rawAdc: const [2000, 2000, 2000, 2000, 2000],
+      calibrationId: 1,
+      quality: 0x1F,
+      receivedAt: DateTime.now(),
+    ));
+    await tester.pumpAndSettle();
+    for (final v in ['3°', '62°', '4°', '1°', '0°']) {
+      expect(find.descendant(of: chips, matching: find.text(v)),
+          findsOneWidget, reason: v);
+    }
+    // The demo hand has no chips.
+    expect(find.byKey(const Key('angle-chips-right')), findsNothing);
+  });
+
+  testWidgets('progress shows each finger, flat then bend', (tester) async {
+    await tester.pumpWidget(screen());
+    await startStep(tester, 4);
+    expect(find.byKey(const Key('calibration-step-dots')), findsOneWidget);
+    expect(find.text(AppStrings.calibrationStepOf(4)), findsOneWidget);
   });
 }
 
