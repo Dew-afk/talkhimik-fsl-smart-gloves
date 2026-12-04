@@ -54,16 +54,6 @@ void main() {
     expect(tts.lastLanguage, 'en-US');
   });
 
-  testWidgets('mute switch updates TTS controller and persists',
-      (tester) async {
-    await pumpSettings(tester);
-
-    await tester.tap(find.text('Mute speech'));
-    await tester.pumpAndSettle();
-
-    expect(settings.muted, isTrue);
-  });
-
   testWidgets('large-text toggle reaches the transcript controller',
       (tester) async {
     final container = await pumpSettings(tester);

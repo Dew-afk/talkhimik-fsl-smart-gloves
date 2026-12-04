@@ -26,7 +26,8 @@ class SettingsState {
   final bool forceMock;
   final String? demoScenario;
 
-  /// 'auto' | 'left' | 'right' — which glove the phone recognizer reads.
+  /// 'auto' | 'left' | 'right' | 'both' (two-hand model only) — which
+  /// glove the phone recognizer reads.
   final String signingHand;
 
   /// Developer toggle: phone-side recognition (default ON).

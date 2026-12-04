@@ -59,6 +59,26 @@ void main() {
     expect(find.byKey(DeviceStatusBar.batteryKey), findsOneWidget);
   });
 
+  testWidgets('shows each glove\'s battery; unknown (0xFF) stays hidden',
+      (tester) async {
+    final right = FakeGloveConnection();
+    await tester.pumpWidget(wrap(const DeviceStatusBar(), right: right));
+    fake.emitPhase(GloveConnectionPhase.ready);
+    right.emitPhase(GloveConnectionPhase.ready);
+    fake.emitStatus(const DeviceStatusPacket(batteryPercent: 82));
+    right.emitStatus(const DeviceStatusPacket(batteryPercent: 9));
+    await tester.pumpAndSettle();
+
+    expect(find.text('${AppStrings.batteryLeft} 82%'), findsOneWidget);
+    expect(find.text('${AppStrings.batteryRight} 9%'), findsOneWidget);
+    expect(find.byIcon(Icons.battery_alert), findsOneWidget); // right is low
+
+    right.emitStatus(const DeviceStatusPacket()); // 0xFF -> null
+    await tester.pumpAndSettle();
+    expect(find.byKey(DeviceStatusBar.rightBatteryKey), findsNothing);
+    expect(find.byKey(DeviceStatusBar.batteryKey), findsOneWidget);
+  });
+
   testWidgets('both gloves connected reads as such', (tester) async {
     final right = FakeGloveConnection();
     await tester.pumpWidget(wrap(const DeviceStatusBar(), right: right));

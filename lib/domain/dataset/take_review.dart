@@ -12,6 +12,7 @@ class ReviewRow {
     required this.angles,
     required this.rollDeg,
     required this.pitchDeg,
+    this.partner,
   });
 
   final String label;
@@ -23,6 +24,21 @@ class ReviewRow {
   final List<double> angles;
   final double rollDeg;
   final double pitchDeg;
+
+  /// Both mode: the right glove's reading nearest this left one (null when
+  /// none within [TakeReview.pairMs]).
+  final ReviewRow? partner;
+
+  ReviewRow withPartner(ReviewRow? p) => ReviewRow(
+        label: label,
+        takeId: takeId,
+        timestampMs: timestampMs,
+        calibrationId: calibrationId,
+        angles: angles,
+        rollDeg: rollDeg,
+        pitchDeg: pitchDeg,
+        partner: p,
+      );
 }
 
 /// One finished session on the phone, with the takes the user left out.
@@ -37,6 +53,7 @@ class ReviewSession {
     required this.excludedTakes,
     required this.trimmedTakes,
     required this.rows,
+    this.right,
   });
 
   final String sessionId;
@@ -49,7 +66,14 @@ class ReviewSession {
   final Set<int> trimmedTakes;
   final List<ReviewRow> rows;
 
-  ReviewSession copyWith({Set<int>? excludedTakes, List<ReviewRow>? rows}) =>
+  /// Both mode: this is the left glove's session and [right] the right
+  /// glove's, recorded together. Review fixes go to both files.
+  final ReviewSession? right;
+
+  ReviewSession copyWith(
+          {Set<int>? excludedTakes,
+          List<ReviewRow>? rows,
+          ReviewSession? right}) =>
       ReviewSession(
         sessionId: sessionId,
         csvName: csvName,
@@ -60,6 +84,7 @@ class ReviewSession {
         excludedTakes: excludedTakes ?? this.excludedTakes,
         trimmedTakes: trimmedTakes,
         rows: rows ?? this.rows,
+        right: right ?? this.right,
       );
 }
 
@@ -89,6 +114,9 @@ enum TakeIssue {
 
   /// Recorded with another calibration than most takes of the word.
   otherCalibration,
+
+  /// Both mode: the other glove's readings are missing for much of the take.
+  otherGloveMissing,
 }
 
 class TakeReport {
@@ -185,6 +213,59 @@ abstract final class TakeReview {
   static const closeFingersDeg = 10.0;
   static const closeWristDeg = 20.0;
   static const restLabel = '_rest';
+  static const pairMs = 150; // model_trainer pairTwoHand
+  static const maxUnpaired = 0.25;
+
+  /// Both mode: each left session joined with the right session recorded
+  /// at the same time (most overlapping time), its readings paired. Left
+  /// sessions with no right half are dropped: training cannot use them.
+  static List<ReviewSession> pairBoth(List<ReviewSession> sessions) {
+    (int, int) span(ReviewSession s) => (
+          s.rows.map((r) => r.timestampMs).reduce(math.min),
+          s.rows.map((r) => r.timestampMs).reduce(math.max),
+        );
+    final rights = [
+      for (final s in sessions)
+        if (s.hand == GloveHand.right && s.rows.isNotEmpty) s,
+    ];
+    final out = <ReviewSession>[];
+    for (final l in sessions) {
+      if (l.hand != GloveHand.left || l.rows.isEmpty) continue;
+      final (a0, a1) = span(l);
+      ReviewSession? best;
+      var bestOverlap = 0;
+      for (final r in rights) {
+        if (r.signerId != l.signerId) continue;
+        final (b0, b1) = span(r);
+        final overlap = math.min<int>(a1, b1) - math.max<int>(a0, b0);
+        if (overlap > bestOverlap) {
+          bestOverlap = overlap;
+          best = r;
+        }
+      }
+      if (best == null) continue;
+      rights.remove(best);
+      final byTake = <String, List<ReviewRow>>{};
+      for (final r in best.rows) {
+        byTake.putIfAbsent('${r.label}|${r.takeId}', () => []).add(r);
+      }
+      ReviewRow? near(ReviewRow x) {
+        final c = byTake['${x.label}|${x.takeId}'];
+        if (c == null) return null;
+        final r = c.reduce((a, b) =>
+            (a.timestampMs - x.timestampMs).abs() <=
+                    (b.timestampMs - x.timestampMs).abs()
+                ? a
+                : b);
+        return (r.timestampMs - x.timestampMs).abs() <= pairMs ? r : null;
+      }
+
+      out.add(l.copyWith(
+          rows: [for (final x in l.rows) x.withPartner(near(x))],
+          right: best));
+    }
+    return out;
+  }
 
   /// Reviews every take of [sessions]; wrong-move labels (`_x`, not rest)
   /// are left out, as in training.
@@ -199,7 +280,8 @@ abstract final class TakeReview {
       }
       byTake.forEach((id, rows) => takes.add(_Take(
           s.sessionId, id, rows, s.excludedTakes.contains(id),
-          s.trimmedTakes.contains(id))));
+          s.trimmedTakes.contains(id),
+          both: s.right != null)));
     }
     final labels = {for (final t in takes) t.label}.toList()..sort();
     final byLabel = {
@@ -219,20 +301,22 @@ abstract final class TakeReview {
     };
 
     // Per-feature spread inside words, so fingers and wrist weigh alike.
-    final scale = List<double>.filled(_Take.dims, 0);
+    final dims = takes.isEmpty ? 0 : takes.first.features.length;
+    final nShape = takes.isEmpty ? 0 : takes.first.shape.length;
+    final scale = List<double>.filled(dims, 0);
     var n = 0;
     for (final l in labels) {
       final u = used(l);
       if (u.length < 2) continue;
       final c = _centroid(u);
       for (final t in u) {
-        for (var i = 0; i < _Take.dims; i++) {
+        for (var i = 0; i < dims; i++) {
           scale[i] += math.pow(t.features[i] - c[i], 2);
         }
         n++;
       }
     }
-    for (var i = 0; i < _Take.dims; i++) {
+    for (var i = 0; i < dims; i++) {
       scale[i] = math.max(n > 0 ? math.sqrt(scale[i] / n) : 0, 3.0);
     }
 
@@ -246,11 +330,21 @@ abstract final class TakeReview {
       final all = byLabel[l]!;
       final u = used(l);
       final refShape = [
-        for (var f = 0; f < 5; f++) _median([for (final t in u) t.shape[f]]),
+        for (var f = 0; f < nShape; f++)
+          _median([for (final t in u) t.shape[f]]),
       ];
-      final refUp = _unit(_sum([for (final t in u) t.up]));
+      final refUp = [
+        for (var h = 0; h < nShape ~/ 5; h++)
+          _unit(_sum([for (final t in u) t.up[h]])),
+      ];
       final shapeDev = {for (final t in all) t: _shapeDev(t.shape, refShape)};
-      final wristDev = {for (final t in all) t: _angleDeg(t.up, refUp)};
+      final wristDev = {
+        for (final t in all)
+          t: [
+            for (var h = 0; h < refUp.length; h++)
+              _angleDeg(t.up[h], refUp[h]),
+          ].fold<double>(0, math.max),
+      };
       final shapeLimit = deviationFactor *
           math.max(_median([for (final t in u) shapeDev[t]!]),
               minShapeSpreadDeg);
@@ -268,7 +362,10 @@ abstract final class TakeReview {
         } else if (conf != null && conf < sureConfidence) {
           issues.add(TakeIssue.unsure);
         }
-        if (t.rows.length < minRows) issues.add(TakeIssue.tooShort);
+        if (t.size < minRows) issues.add(TakeIssue.tooShort);
+        if (t.unpaired > t.rows.length * maxUnpaired) {
+          issues.add(TakeIssue.otherGloveMissing);
+        }
         if (u.length >= 3 && shapeDev[t]! > shapeLimit) {
           issues.add(TakeIssue.shapeOff);
         }
@@ -321,12 +418,17 @@ abstract final class TakeReview {
         if (nearest != null) {
           final o = centroids[nearest]!;
           var fingers = 0.0;
-          for (var f = 0; f < 5; f++) {
+          for (var f = 0; f < nShape; f++) {
             fingers = math.max(fingers, (mine[f] - o[f]).abs());
           }
-          veryClose = fingers < closeFingersDeg &&
-              _angleDeg(_unit(mine.sublist(5)), _unit(o.sublist(5))) <
-                  closeWristDeg;
+          var wrist = 0.0;
+          for (var i = nShape; i < dims; i += 3) {
+            wrist = math.max(
+                wrist,
+                _angleDeg(_unit(mine.sublist(i, i + 3)),
+                    _unit(o.sublist(i, i + 3))));
+          }
+          veryClose = fingers < closeFingersDeg && wrist < closeWristDeg;
         }
       }
       words.add(WordReport(
@@ -380,7 +482,7 @@ abstract final class TakeReview {
   }
 
   static List<double> _centroid(List<_Take> takes) => [
-        for (var i = 0; i < _Take.dims; i++)
+        for (var i = 0; i < takes.first.features.length; i++)
           takes.fold<double>(0, (s, t) => s + t.features[i]) / takes.length,
       ];
 
@@ -394,38 +496,59 @@ abstract final class TakeReview {
 
   static double _shapeDev(List<double> a, List<double> b) {
     var s = 0.0;
-    for (var f = 0; f < 5; f++) {
+    for (var f = 0; f < a.length; f++) {
       s += (a[f] - b[f]).abs();
     }
-    return s / 5;
+    return s / a.length;
   }
 }
 
-/// One take's summary numbers.
+/// One take's summary numbers. Both mode: left then right glove, from the
+/// readings that have a right partner.
 class _Take {
-  _Take(this.sessionId, this.takeId, this.rows, this.excluded, this.trimmed)
+  _Take(this.sessionId, this.takeId, this.rows, this.excluded, this.trimmed,
+      {bool both = false})
       : label = rows.first.label,
         calibrationId = rows.first.calibrationId {
-    shape = [
-      for (var f = 0; f < 5; f++) _median([for (final r in rows) r.angles[f]]),
+    final paired = [
+      for (final r in rows)
+        if (!both || r.partner != null) r,
     ];
-    final ups = [for (final r in rows) _upOf(r)];
-    up = _unit(_sum(ups));
+    size = paired.length;
+    unpaired = rows.length - paired.length;
+    // shortcut: a take with no right readings at all is summed against a
+    // flat, level right hand; it is flagged, fix by deleting it.
+    final readings = paired.isEmpty ? rows : paired;
+    final hands = [
+      [for (final r in readings) r],
+      if (both) [for (final r in readings) r.partner ?? _flat(r)],
+    ];
+    shape = [
+      for (final h in hands)
+        for (var f = 0; f < 5; f++) _median([for (final r in h) r.angles[f]]),
+    ];
+    up = [];
     var spread = 0.0;
-    for (final a in ups) {
-      for (final b in ups) {
-        spread = math.max(spread, _angleDeg(a, b));
+    for (final h in hands) {
+      final ups = [for (final r in h) _upOf(r)];
+      up.add(_unit(_sum(ups)));
+      for (final a in ups) {
+        for (final b in ups) {
+          spread = math.max(spread, _angleDeg(a, b));
+        }
       }
     }
     upSpread = spread;
     var w = 0.0;
-    for (var f = 0; f < 5; f++) {
-      final v = [for (final r in rows) r.angles[f]];
-      final m = v.reduce((a, b) => a + b) / v.length;
-      w += math.sqrt(
-          v.fold<double>(0, (s, x) => s + (x - m) * (x - m)) / v.length);
+    for (final h in hands) {
+      for (var f = 0; f < 5; f++) {
+        final v = [for (final r in h) r.angles[f]];
+        final m = v.reduce((a, b) => a + b) / v.length;
+        w += math.sqrt(
+            v.fold<double>(0, (s, x) => s + (x - m) * (x - m)) / v.length);
+      }
     }
-    wobble = w / 5;
+    wobble = w / shape.length;
     var g = 0;
     for (var i = 1; i < rows.length; i++) {
       if (rows[i].timestampMs - rows[i - 1].timestampMs > TakeReview.gapMs) {
@@ -435,10 +558,21 @@ class _Take {
     gaps = g;
     // Wrist as the world-up direction in degrees-sized units (1 rad ~ 57),
     // so a turn weighs about like a finger bend.
-    features = [...shape, for (final c in up) c * 180 / math.pi];
+    features = [
+      ...shape,
+      for (final u in up)
+        for (final c in u) c * 180 / math.pi,
+    ];
   }
 
-  static const dims = 8;
+  static ReviewRow _flat(ReviewRow r) => ReviewRow(
+      label: r.label,
+      takeId: r.takeId,
+      timestampMs: r.timestampMs,
+      calibrationId: r.calibrationId,
+      angles: const [0, 0, 0, 0, 0],
+      rollDeg: 0,
+      pitchDeg: 0);
 
   final String sessionId;
   final int takeId;
@@ -448,7 +582,13 @@ class _Take {
   final String label;
   final int calibrationId;
   late final List<double> shape;
-  late final List<double> up;
+
+  /// World-up per glove (left, then right in Both mode).
+  late final List<List<double>> up;
+
+  /// Readings used (Both mode: those with a right partner).
+  late final int size;
+  late final int unpaired;
   late final double upSpread;
   late final double wobble;
   late final int gaps;

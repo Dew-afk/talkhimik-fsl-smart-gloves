@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/strings/app_strings.dart';
+import 'screens/calibration_screen.dart';
 import 'screens/collect_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/live_screen.dart';
-import 'screens/more_screen.dart';
 import 'widgets/get_started_tour.dart';
 
 /// App shell: bottom navigation with ≤ 4 labeled destinations
-/// (Home · Live · Record · More) over an IndexedStack, so switching tabs
+/// (Home · Live · Record · Calibrate) over an IndexedStack, so switching tabs
 /// keeps each screen's state. Routes (pushNamed) still work for deep
 /// links and tests.
 class AppShell extends StatefulWidget {
@@ -25,7 +25,7 @@ class _AppShellState extends State<AppShell> {
     (label: AppStrings.homeTab, icon: Icons.chat_bubble_outline),
     (label: AppStrings.liveTitle, icon: Icons.back_hand_outlined),
     (label: AppStrings.recordModeTitle, icon: Icons.fiber_manual_record_outlined),
-    (label: AppStrings.moreTab, icon: Icons.more_horiz),
+    (label: AppStrings.calibrateTab, icon: Icons.tune_outlined),
   ];
 
   @override
@@ -41,7 +41,7 @@ class _AppShellState extends State<AppShell> {
             (0, const HomeScreen()),
             (1, const LiveScreen()),
             (2, const CollectScreen()),
-            (3, const MoreScreen()),
+            (3, const CalibrationScreen()),
           ])
             TickerMode(enabled: _index == i, child: screen),
         ],
@@ -51,7 +51,7 @@ class _AppShellState extends State<AppShell> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
           for (final (i, d) in _destinations.indexed)
-            // The More tab is a Get started tour stop (Calibration).
+            // The Calibrate tab is a Get started tour stop.
             KeyedSubtree(
               key: i == 3 ? GuideTargets.more : null,
               child: NavigationDestination(icon: Icon(d.icon), label: d.label),

@@ -17,7 +17,8 @@ class DeviceStatusBar extends ConsumerWidget {
   const DeviceStatusBar({super.key});
 
   static const connectionLostBannerKey = Key('connection-lost-banner');
-  static const batteryKey = Key('battery-indicator');
+  static const batteryKey = Key('battery-indicator'); // left glove
+  static const rightBatteryKey = Key('battery-indicator-right');
   static const errorChipKey = Key('glove-error-chip');
   static const uncalibratedChipKey = Key('glove-uncalibrated-chip');
   static const connectButtonKey = Key('connect-glove-button');
@@ -43,7 +44,10 @@ class DeviceStatusBar extends ConsumerWidget {
                 ? AppStrings.statusOneConnected
                 : AppStrings.statusNotConnected;
 
-    final battery = state.status?.batteryPercent;
+    // Each glove's own battery (fw 1.3.2 D2 divider); hidden while unknown.
+    final battery = leftReady ? state.status?.batteryPercent : null;
+    final rightBattery =
+        rightReady ? rightState.status?.batteryPercent : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -114,30 +118,29 @@ class DeviceStatusBar extends ConsumerWidget {
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
-                // Battery only when the glove reports a real value.
-                if (battery != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Row(
-                      key: batteryKey,
-                      children: [
-                        Icon(
-                          battery < 15
-                              ? Icons.battery_alert
-                              : Icons.battery_full_outlined,
-                          size: 16,
-                          color: battery < 15
-                              ? scheme.error
-                              : scheme.onSurfaceVariant,
-                        ),
-                        Text(
-                          '$battery%',
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: battery < 15 ? scheme.error : null,
-                          ),
-                        ),
-                      ],
+                // Battery only when the glove reports a real value; scaled
+                // down (not overflowing) at very large text.
+                if (battery != null || rightBattery != null)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (battery != null)
+                            _Battery(
+                                key: batteryKey,
+                                side: AppStrings.batteryLeft,
+                                semantics: AppStrings.batteryLeftGlove,
+                                percent: battery),
+                          if (rightBattery != null)
+                            _Battery(
+                                key: rightBatteryKey,
+                                side: AppStrings.batteryRight,
+                                semantics: AppStrings.batteryRightGlove,
+                                percent: rightBattery),
+                        ],
+                      ),
                     ),
                   ),
               ],
@@ -299,4 +302,48 @@ class _BannerCap extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_BannerCap oldClipper) => oldClipper.corner != corner;
+}
+
+/// One glove's battery: "L 82%"; red with an alert icon under 15 %.
+class _Battery extends StatelessWidget {
+  const _Battery({
+    super.key,
+    required this.side,
+    required this.semantics,
+    required this.percent,
+  });
+
+  final String side;
+  final String semantics;
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final low = percent < 15;
+    return Semantics(
+      label: '$semantics $percent%',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              low ? Icons.battery_alert : Icons.battery_full_outlined,
+              size: 16,
+              color: low ? scheme.error : scheme.onSurfaceVariant,
+            ),
+            Text(
+              '$side $percent%',
+              style: Theme.of(context)
+                  .textTheme
+                  .labelLarge
+                  ?.copyWith(color: low ? scheme.error : null),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -7,7 +7,6 @@ import 'ui/screens/collect_screen.dart';
 import 'ui/screens/dataset_review_screen.dart';
 import 'ui/screens/export_screen.dart';
 import 'ui/screens/live_screen.dart';
-import 'ui/screens/more_screen.dart';
 import 'ui/screens/settings_screen.dart';
 import 'ui/shell.dart';
 
@@ -32,7 +31,9 @@ class TalkhimikApp extends StatelessWidget {
         '/calibration': (_) => const CalibrationScreen(),
         '/collect': (_) => const CollectScreen(),
         '/review': (_) => const DatasetReviewScreen(),
-        '/more': (_) => const MoreScreen(),
+        // Old More route kept for links; Session logs (/export) has no
+        // button any more (FR-16 hidden), the screen stays for one-line restore.
+        '/more': (_) => const CalibrationScreen(),
       },
     );
   }

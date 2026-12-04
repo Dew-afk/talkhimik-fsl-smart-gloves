@@ -13,7 +13,7 @@
 |---|---|
 | **Team** | Daryl D. Bacusmo · Dewey Raven S. Cabahug · Sheena Patricia Kaye Caneja · Joppy B. Vargas (Team Sagbotics) |
 | **Adviser** | Engr. Nikko D. Alferez — CIT University |
-| **App** | `talkhimik_app` (Flutter) · **Firmware** | `firmware/` fw 1.3.1 (ESP32-S3 ×2: `glove-left/`, `glove-right/`; 1.2.0 and 1.3.0 still supported) |
+| **App** | `talkhimik_app` (Flutter) · **Firmware** | `firmware/` fw 1.3.2 (ESP32-S3 ×2: `glove-left/`, `glove-right/`; 1.2.0, 1.3.0 and 1.3.1 still supported) |
 | **App version** | 0.1.0+1 · Dart `^3.13.2` |
 
 **Current stage:** two Seeed XIAO ESP32S3 BLE gloves (5 flex sensors +
@@ -84,7 +84,7 @@ the mount id is read only when bytes 5–8 are present.
 |---|---|---|
 | 0 | u8 | mode (0 streaming, 1 calibrating) |
 | 1 | u8 | calibration step (0 idle; 1–10) |
-| 2 | u8 | battery % (`0xFF` = unknown — the glove always sends this) |
+| 2 | u8 | battery % (`0xFF` = unknown). fw 1.3.2: read from a 100k/100k divider battery+ → D2 (GPIO3, ADC1) → GND, smoothed ~5 s, LiPo curve; reads high while the TP4056 charges. Older fw always sends `0xFF` |
 | 3 | u8 | flags: bit0 = flex uncalibrated → placeholder angles · bit1 = IMU mount uncalibrated (config.h default R_MOUNT in use) · bit2 = gyro bias not calibrated (fw 1.3.0) |
 | 4 | u8 | error: 0 none · 1 capture-not-calibrating · 2 unknown command · 3 90° within 5% of flat (redo) · 4 resistance outside 1k..100k (finger fault) · fw 1.3.0: 5 IMU missing · 6 mount pose \|a\| off 9.81 by > 15% (moving / bad sensor — redo) · 7 poses not perpendicular (\|u1·u2\| > 0.2 — redo pose 2) · 8 POSE2 before a good POSE1 · 9 gyro moving during bias capture (hold still, redo) · 10 gyro stuck (std dev ≈ 0 — sensor not responding) |
 | 5–8 | u32 | mount_calibration_id (fw 1.3.0; 0 = default R_MOUNT, random non-zero once mount-calibrated) |
@@ -217,7 +217,7 @@ in debug builds.
 | FR-12 | Status bar (both gloves aggregate) | `device_status_bar.dart` |
 | FR-13 | People (IDs/nicknames, own calibration + model) + consent (shared_preferences only) | `people_controller.dart`, `settings_controller.dart`, `settings_service.dart` |
 | FR-15 | TTS/settings | tts/settings controllers |
-| FR-16 | Event CSV export | `export_controller.dart` |
+| FR-16 | Event CSV export | `export_controller.dart` (logging continues; the Session logs screen `/export` has no button since 2026-12-05 — add a tile back to restore) |
 | NFR-1/7/8/9 | Latency ≤ 500 ms · terminology · consent gate · 3 s banner | transcript, strings, recorder, glove |
 
 ---
@@ -359,11 +359,11 @@ seq-gap loss, trailing-second update rate, mismatch flag):
   the screen dims, a ring highlights the real widget, and a bubble explains
   it with Back / Next / Skip ("n of 8"). Stops: welcome, charge + switch
   on, Connect gloves, status pill, Settings (Person, guide language), the
-  More tab (Calibration), transcript, the "?" button. A stop whose widget
+  Calibrate tab, transcript, the "?" button. A stop whose widget
   is not on screen shows a centered card. The screen underneath cannot be
   tapped during the tour.
 - Targets are `GuideTargets` GlobalKeys on the Home widgets and the
-  shell's More tab. The tour is a transparent route, so system back skips.
+  shell's Calibrate tab (key `GuideTargets.more`). The tour is a transparent route, so system back skips.
 - Opens once on first launch (`settings.getStartedSeen`, set on Done,
   Skip or back); the rightmost Home AppBar button (`?`) reopens it.
 - Text: `GuideText` in `app_strings.dart`, English or Filipino per
@@ -440,7 +440,17 @@ row (CSV rewrite, once per take, `trimmed_takes`), **Delete** (rows
 removed, confirm), **Leave out bad takes** (all red, shows the confidence
 before/after). Long-press a take to select several (tap adds or removes);
 the app bar then offers Leave out / Use again / Delete for all of them. Sidecar rewrites (undo, take end) keep both review keys.
-Sessions still recording and Both-mode sessions are not reviewed.
+Sessions still recording are not reviewed.
+
+**Both** (third hand button): two-hand takes. Each left session is joined
+with the right session recorded with it (most overlapping time; a left
+session with no right half is not listed: training cannot use it), and
+each left reading with the nearest right reading of the same take within
+150 ms (as `pairTwoHand`). Takes are checked on both gloves at once (10
+finger angles + both wrists); a take with over 25 % of its readings
+missing a right partner gets "other glove missing" (check). Leave out,
+Trim, Delete, multi-select and Auto-clean write both files, so the halves
+stay in step.
 
 ---
 
@@ -452,7 +462,9 @@ Sessions still recording and Both-mode sessions are not reviewed.
   participantId (= active person), people + their calibrations (§5),
   consentGiven/Date, forceMock + demoScenario (in the
   Settings "Developer" section), signing hand + phone-recognition toggle
-  (Settings → Recognition / Developer, §13), calinfo.L/R.
+  (Home Hand menu / Settings → Developer, §13), calinfo.L/R. Bottom
+  tabs: Home · Live · Record · Calibrate; mock demo controls sit in
+  Settings → Developer.
 - **Mock glove** (dev/demo/test): transcript scenarios (alphabet sweep,
   mixed confidence, random disconnect), animated telemetry, wizard with
   forced errors 3/4, loss bursts every 7 s, per hand.
@@ -546,8 +558,8 @@ white) — text on them is navy (`#0B2540`, 5.9:1). Cards/inputs carry the
 always reads. Confidence badges: green/amber/red + **✓ / ◐ / ! glyphs +
 labels** (color never the only signal). Connected = filled brand-blue dot +
 label; info = teal `#00796B` + ⓘ (distinct hue); Demo = neutral tag, mock
-mode only; battery hidden when the firmware sends 0xFF (never a
-placeholder).
+mode only; each glove's battery ("L 82%", "R 64%", red under 15 %)
+hidden when that glove sends 0xFF (never a placeholder).
 
 ### Typography & motion
 
@@ -573,10 +585,10 @@ placeholder).
 
 | Law | Implementation |
 |---|---|
-| Fitts | 48 dp min targets, dominant Connect/Listening pill in the thumb zone, one dominant action per screen |
+| Fitts | 48 dp min targets, dominant Connect / Stop-Start listening button in the thumb zone, one dominant action per screen |
 | Hick | 4 labeled bottom-nav destinations, ≤ 2 app-bar actions, 1 primary + 1 secondary per screen |
 | Jakob | App bar + labeled bottom nav + system back; controls are pills |
-| Miller | ≤ 5 finger cards per ticker, one calibration step per screen, grouped More cards |
+| Miller | ≤ 5 finger cards per ticker, one calibration step per screen, one Calibrate tab |
 | Proximity/Similarity | Status + banner share a card; quick-reply chips styled like the input |
 | Aesthetic-usability/Hierarchy | hero sign > title > body > caption; navy reserved for the main action and active states (Von Restorff) |
 | Doherty | feedback < 400 ms; animations never block input |
@@ -596,7 +608,7 @@ the SAME path the (planned) glove label packets use — one bubble, one TTS
 speak, one Hive log row, one source of truth.
 
 ```
-telemetry (20 Hz) ── signing hand (Settings → Recognition)
+telemetry (20 Hz) ── signing hand (Home → Hand menu)
    → RefuseGate (cal_id 0 / uncalibrated / stale >500 ms / invalid finger)
    → classifier (ThresholdClassifier | DartMlpClassifier)
    → stabilizer (20-frame majority, release + min-gap rules)
@@ -627,10 +639,12 @@ telemetry (20 Hz) ── signing hand (Settings → Recognition)
 - **Two-hand model (optional):** `assets/models/weights_two.json` +
   `labels_two.json` (hand `LR`, inputs `L_*` then `R_*`: each glove's 5
   angles + roll + pitch). Trained from Collect's **Both** recordings
-  (sidecar `two_hand: true`; one-hand models skip them). With both gloves
-  sending gate-clean frames, its word replaces the one-hand guess when it
-  clears its own floor and is not `_rest`; the one-hand guess is
-  ignored: a confident two-hand word always wins (it saw the left hand).
+  (sidecar `two_hand: true`; one-hand models skip them). It runs only
+  with Signing hand **Both**, and then alone: the one-hand model is not
+  consulted, and Auto/Left/Right never use the two-hand model, so the two
+  datasets never compete. Both needs both gloves sending gate-clean frames
+  and a two-hand model; otherwise nothing is spoken (debug: "needs both
+  gloves + two-hand model"). Movement checks follow the right glove.
   None shipped right now (the old Both recordings were deleted with the
   recalibration; re-record Salamat / Maraming Salamat / `_rest` in Both).
 - **Hand contact is not sensed.** A bump test (2026-11-27, removed from the
@@ -643,10 +657,16 @@ telemetry (20 Hz) ── signing hand (Settings → Recognition)
   a release between; stale/disconnect resets the window. NFR-1 ≤ 500 ms
   is measured from the emission decision; the ~0.5 s hold-to-confirm is
   a documented trade-off.
-- **Signing hand:** Settings → Recognition → Signing hand (Auto = the
-  only connected glove, else Right / Left / Right). Developer toggle
+- **Signing hand:** Home → **Hand: …** menu next to Start/Stop listening
+  (`signing-hand-menu`, shown once connected; was in Settings) (Auto = the
+  only connected glove, else Right / Left / Right / Both = two-hand model
+  only). Developer toggle
   "Phone recognition" (default ON for real gloves; forced OFF in mock
-  mode — the mock drives its own transcript).
+  mode — the mock drives its own transcript). Home's **Stop listening /
+  Start listening** button (`listen-toggle`, shown once the gloves are
+  connected) flips the same saved setting; the recognizer reads it at
+  start. Home starts the recognizer itself (before, it started only when
+  a Developer panel first read it, so no words showed until then).
 - **Precedence:** a real glove label packet pauses phone recognition
   until the next disconnect.
 - **Debug panel** (Settings → Developer, and Live in debug builds):
@@ -656,9 +676,11 @@ telemetry (20 Hz) ── signing hand (Settings → Recognition)
 
 ### Spelling mode (letters build one word)
 
-- Settings → Spelling → **Spell words (group letters)**, default **OFF**
-  (OFF = the old behavior exactly: each letter is its own bubble, spoken at
-  once). **Send after** 1.5–5.0 s (default 2.5 s).
+- Home → transcript header → **Spell** chip (`spell-words-toggle`),
+  default **OFF** (OFF = the old behavior exactly: each letter is its own
+  bubble, spoken at once). **Send after** 1.5–5.0 s (default 2.5 s) stays
+  in Settings → Spelling. The **Mute** chip (`mute-speech-toggle`) sits
+  beside it (moved from Settings → Speech; same saved setting).
 - ON: a recognized LETTER (`VocabCategory.letter`, incl. `Ñ`, `NG`) goes
   into a draft word (`TranscriptState.draft`, `SpellingDraft`) shown as the
   last transcript item (`DraftBubble`): letters pop in, a caret shows the
@@ -769,8 +791,15 @@ and constants: loader drops, grouped session split (by take when a part
 would be empty — flagged optimistic), MLP in → 32 → 32 → softmax with
 Adam, class weights, augmentation and early stopping, variants A/B/C
 (best held-out accuracy wins), confidence floor (≥ 95 % precision, never
-below 0.80), motion gates/paths, and the two-hand model when Both-mode
-recordings exist. It writes the same `labels.json` / `weights.json`
+below 0.80), motion gates/paths, **one model per glove** (takes counted per
+glove; the left goes in `labels.json`/`weights.json`, the right in
+`labels_right.json`/`weights_right.json` — the right's own model wins for the
+right glove, else `labels.json` when it is a right-hand model; a glove with
+too few words/takes is listed on the card, `TrainingOutput.handsSkipped`),
+and the two-hand model when Both-mode
+recordings exist. When Both recordings exist but make no two-hand model
+(needs 2+ words, rest counts, with 5+ takes each), the card says so and
+lists the Both takes found per word (`TrainingOutput.twoHandSkipped`). It writes the same `labels.json` / `weights.json`
 (+ `_two`) to app-support `talkhimik_models/<person or _shared>/`; those
 win over the shipped assets until **Use built-in model** deletes them.
 `trained_on.trained_by = "phone"`, `dataset_hash = phone-<ms>`.

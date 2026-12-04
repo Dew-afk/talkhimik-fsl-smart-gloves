@@ -142,6 +142,16 @@ final modelBundleProvider = FutureProvider<ModelBundle?>((ref) async {
           ModelAssetLoader.weightsPath);
 });
 
+/// The right glove's own phone-trained model (null when the one-hand model
+/// above already covers it, or none was trained).
+final rightModelBundleProvider = FutureProvider<ModelBundle?>((ref) async {
+  final person = ref.watch(peopleControllerProvider.select((s) => s.active));
+  ref.watch(modelTrainingControllerProvider.select((s) => s.revision));
+  return ref
+      .read(trainedModelStoreProvider)
+      .load(person, TrainedModelStore.rightHand);
+});
+
 /// The two-hand model (null until one is trained from Both recordings).
 final twoHandModelBundleProvider = FutureProvider<ModelBundle?>((ref) async {
   final person = ref.watch(peopleControllerProvider.select((s) => s.active));

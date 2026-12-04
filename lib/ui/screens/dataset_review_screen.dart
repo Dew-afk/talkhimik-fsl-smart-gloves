@@ -90,13 +90,16 @@ class _DatasetReviewScreenState extends ConsumerState<DatasetReviewScreen> {
           Text('${AppStrings.reviewHelp} ${AppStrings.reviewSelectHint}',
               style: text.bodySmall),
           const SizedBox(height: 8),
-          SegmentedButton<GloveHand>(
+          SegmentedButton<GloveHand?>(
             segments: const [
               ButtonSegment(
                   value: GloveHand.left, label: Text(AppStrings.recordHandLeft)),
               ButtonSegment(
                   value: GloveHand.right,
                   label: Text(AppStrings.recordHandRight)),
+              ButtonSegment(
+                  value: null,
+                  label: Text(AppStrings.recordHandBoth)),
             ],
             selected: {state.hand},
             onSelectionChanged: (s) {
@@ -329,5 +332,6 @@ class _TakeTile extends ConsumerWidget {
         TakeIssue.dropouts => AppStrings.reviewDropouts,
         TakeIssue.tooShort => AppStrings.reviewTooShort,
         TakeIssue.otherCalibration => AppStrings.reviewOtherCalibration,
+        TakeIssue.otherGloveMissing => AppStrings.reviewOtherGloveMissing,
       };
 }

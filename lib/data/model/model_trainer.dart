@@ -105,10 +105,28 @@ class TrainedModel {
 }
 
 class TrainingOutput {
-  const TrainingOutput({this.oneHand, this.twoHand, this.problem});
+  const TrainingOutput(
+      {this.oneHand,
+      this.rightHand,
+      this.twoHand,
+      this.twoHandSkipped,
+      this.handsSkipped = const {},
+      this.problem});
 
+  /// The left glove's model (the right's when only the right has one).
   final TrainedModel? oneHand;
+
+  /// The right glove's model when [oneHand] is the left's.
+  final TrainedModel? rightHand;
   final TrainedModel? twoHand;
+
+  /// Gloves ('L'/'R') with recordings that made no model (too few words or
+  /// takes).
+  final Set<String> handsSkipped;
+
+  /// Both recordings exist but made no two-hand model: takes per word
+  /// found (null when trained or when there are no Both recordings).
+  final Map<String, int>? twoHandSkipped;
 
   /// Why nothing could be trained (null on success).
   final String? problem;
@@ -169,10 +187,12 @@ int _parseInt(String s) {
 /// `ml/load_dataset.py` rules: sidecar required, calibration ids must match,
 /// all five fingers present, bad-quality rows dropped, wrong moves and
 /// deleted words skipped, takes left out in Review (sidecar
-/// `excluded_takes`) skipped, labels with fewer than 5 takes dropped.
-/// [twoHand] returns only Both-mode sessions (with timestamps).
+/// `excluded_takes`) skipped, labels with fewer than [minTakes] takes
+/// dropped. [twoHand] returns only Both-mode sessions (with timestamps).
 List<TrainRow> loadRows(List<DatasetFile> files,
-    {bool twoHand = false, Set<String> deleted = const {}}) {
+    {bool twoHand = false,
+    Set<String> deleted = const {},
+    int minTakes = _minTakes}) {
   final rows = <TrainRow>[];
   for (final f in files) {
     final Map<String, Object?> sidecar;
@@ -238,15 +258,22 @@ List<TrainRow> loadRows(List<DatasetFile> files,
       }
     }
   }
-  final takes = <String, Set<String>>{};
-  for (final r in rows) {
-    if (twoHand && r.hand != 'R') continue; // a take = L + R: count once
-    takes.putIfAbsent(r.label, () => {}).add('${r.session}|${r.take}');
-  }
+  final takes = takesPerLabel(rows, twoHand: twoHand);
   return [
     for (final r in rows)
-      if ((takes[r.label]?.length ?? 0) >= _minTakes) r,
+      if ((takes[r.label] ?? 0) >= minTakes) r,
   ];
+}
+
+/// Takes per label; a Both take (L + R) counts once.
+Map<String, int> takesPerLabel(Iterable<TrainRow> rows,
+    {bool twoHand = false}) {
+  final takes = <String, Set<String>>{};
+  for (final r in rows) {
+    if (twoHand && r.hand != 'R') continue;
+    takes.putIfAbsent(r.label, () => {}).add('${r.session}|${r.take}');
+  }
+  return {for (final e in takes.entries) e.key: e.value.length};
 }
 
 // ----------------------------------------------------------------- motion
@@ -889,8 +916,8 @@ class _PairedRow extends TrainRow {
           : super.col(name);
 }
 
-/// Trains the one-hand model (the hand with the most recordings) and, when
-/// Both-mode recordings exist, the two-hand model. Runs in an isolate.
+/// Trains one model per glove and, when Both-mode recordings exist, the
+/// two-hand model. Runs in an isolate.
 TrainingOutput trainModels(TrainingInput input) {
   bool mine(TrainRow r) => input.signer == null || r.signer == input.signer;
   final one = loadRows(input.files, deleted: input.deletedLabels)
@@ -900,14 +927,23 @@ TrainingOutput trainModels(TrainingInput input) {
   for (final r in one) {
     byHand.putIfAbsent(r.hand, () => []).add(r);
   }
-  final hand = byHand.keys.fold<String?>(
-      null,
-      (best, h) =>
-          best == null || byHand[h]!.length > byHand[best]!.length ? h : best);
-  final oneModel = hand == null
-      ? null
-      : _trainBest(byHand[hand]!, hand, const ['A', 'B', 'C'], input.wordIds,
-          input.seed);
+  // Before: only the glove with the most rows was trained; the other was
+  // silently dropped. Takes are counted per glove.
+  final models = <String, TrainedModel?>{
+    for (final e in byHand.entries)
+      e.key: () {
+        final takes = takesPerLabel(e.value);
+        return _trainBest(
+            [for (final r in e.value) if (takes[r.label]! >= _minTakes) r],
+            e.key,
+            const ['A', 'B', 'C'],
+            input.wordIds,
+            input.seed);
+      }(),
+  };
+  final left = models['L'];
+  final oneModel = left ?? models['R'];
+  final rightModel = left == null ? null : models['R'];
 
   final both = pairTwoHand(loadRows(input.files,
           twoHand: true, deleted: input.deletedLabels)
@@ -915,10 +951,24 @@ TrainingOutput trainModels(TrainingInput input) {
       .toList());
   final twoModel =
       _trainBest(both, 'LR', const ['2'], input.wordIds, input.seed);
+  // Silent skips confused people: report what the Both recordings hold.
+  final found = twoModel != null
+      ? const <String, int>{}
+      : takesPerLabel(
+          loadRows(input.files,
+                  twoHand: true, deleted: input.deletedLabels, minTakes: 0)
+              .where(mine),
+          twoHand: true);
 
   return TrainingOutput(
     oneHand: oneModel,
+    rightHand: rightModel,
     twoHand: twoModel,
+    twoHandSkipped: found.isEmpty ? null : found,
+    handsSkipped: {
+      for (final e in models.entries)
+        if (e.value == null) e.key
+    },
     problem: oneModel == null && twoModel == null
         ? 'Record at least two signs (each with 5 or more takes) first.'
         : null,

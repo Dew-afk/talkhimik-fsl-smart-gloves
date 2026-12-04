@@ -257,6 +257,50 @@ void main() {
       final bundle = ModelBundle.assemble(m.labelsJson, m.weightsJson)!;
       expect(bundle.labels.inputOrder.first, 'L_ang_thumb');
       expect(bundle.labels.classes.first.wordId, 104);
+      expect(out.twoHandSkipped, isNull);
+    });
+
+    test('trains a model for each glove', () {
+      final lefts = [
+        for (var s = 0; s < 6; s++)
+          _session('L$s', {
+            'A': [80, 85, 85, 85, 85],
+            '_rest': [30, 30, 30, 30, 30],
+          }, takes: 5, hand: 'L', rng: rng, t0: s * 100000),
+      ];
+      final out = trainModels(
+          TrainingInput(files: [...files, ...lefts], wordIds: const {}));
+      expect(out.oneHand!.hand, 'L');
+      expect(out.oneHand!.classes, ['A', '_rest']);
+      expect(out.rightHand!.hand, 'R'); // before: dropped (fewer rows)
+      expect(out.rightHand!.classes, ['A', 'B', '_rest']);
+      expect(out.handsSkipped, isEmpty);
+
+      // Right with too few takes: left still trains, right is reported.
+      final thin = [
+        _session('T', {'A': [80, 85, 85, 85, 85], 'B': [60, 5, 5, 5, 5]},
+            takes: 3, rng: rng),
+      ];
+      final out2 = trainModels(
+          TrainingInput(files: [...lefts, ...thin], wordIds: const {}));
+      expect(out2.oneHand!.hand, 'L');
+      expect(out2.rightHand, isNull);
+      expect(out2.handsSkipped, {'R'});
+    });
+
+    test('says why the two-hand model was skipped (one word only)', () {
+      final one = [
+        for (final hand in ['L', 'R'])
+          _session('M$hand', {'Maraming Salamat': [5, 5, 5, 5, 5]},
+              takes: 12, hand: hand, twoHand: true, rng: rng),
+      ];
+      final out = trainModels(TrainingInput(
+          files: [...files, ...one], wordIds: const {}));
+      expect(out.oneHand, isNotNull);
+      expect(out.twoHand, isNull);
+      expect(out.twoHandSkipped, {'Maraming Salamat': 12});
+      expect(trainModels(TrainingInput(files: files, wordIds: const {}))
+          .twoHandSkipped, isNull); // no Both recordings: nothing to say
     });
   });
 }

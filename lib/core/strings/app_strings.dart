@@ -22,6 +22,12 @@ class AppStrings {
   static const uncalibratedBanner = 'Uncalibrated — calibrate now';
   static const connectGloves = 'Connect gloves';
   static const listening = 'Listening';
+  static const batteryLeft = 'L';
+  static const batteryRight = 'R';
+  static const batteryLeftGlove = 'Left glove battery';
+  static const batteryRightGlove = 'Right glove battery';
+  static const stopListening = 'Stop listening';
+  static const startListening = 'Start listening';
   static const mtuTooSmall = 'Glove data link too small (MTU)';
   static const notifyTelemetryFailed =
       'Notifications could not be enabled on the glove';
@@ -76,7 +82,7 @@ class AppStrings {
   // Live screen (master §6.1)
   static const liveTitle = 'Live';
   static const homeTab = 'Home';
-  static const moreTab = 'More';
+  static const calibrateTab = 'Calibrate';
   static const leftHandLabel = 'L';
   static const rightHandLabel = 'R';
   static const leftHandTitle = 'Left hand';
@@ -118,6 +124,11 @@ class AppStrings {
       'Sign a letter and hold it steady for a moment.\n\n'
       'Recognized signs appear here as text and speech.';
   static const clearTranscript = 'Clear transcript';
+  static const muteChip = 'Mute';
+  static const muteSpeech = 'Mute speech: signs show as text only';
+  static const spellChip = 'Spell';
+  static const spellDelayHint =
+      'Turn spelling on or off with the Spell button on the home screen.';
 
   // Reply panel (FR-7)
   static const replyHint = 'Type a reply for the signer…';
@@ -303,6 +314,8 @@ class AppStrings {
   static const reviewDeleteConfirm = 'Delete';
   static String reviewSelected(int n) => '$n selected';
   static const reviewSelectHint = 'Long-press a take to select several.';
+  static const reviewOtherGloveMissing =
+      'other glove missing for part of it';
   static const reviewClearSelection = 'Clear selection';
   static String reviewDeleteManyTitle(int n) =>
       n == 1 ? 'Delete this take?' : 'Delete $n takes?';
@@ -374,6 +387,7 @@ class AppStrings {
   static const coverageGood = 'good';
   static const shareAll = 'Share all for training';
   static String shareAllOf(String name) => "Share $name's recordings";
+  static String shareAllFailed(Object e) => "Couldn't share: $e";
   static const shareAllNoData =
       'No recorded data yet — record some takes first.';
   // On-phone training
@@ -392,7 +406,16 @@ class AppStrings {
       '${optimistic ? ' (one sitting: optimistic)' : ''} · floor '
       '${floor.toStringAsFixed(2)}';
   static const trainOneHand = 'One-hand model';
+  static const trainLeft = 'Left glove';
+  static const trainRight = 'Right glove';
+  static String trainHandSkipped(String glove) =>
+      '$glove model not trained: it needs 2 or more words (rest counts) '
+      'with 5 or more takes each from that glove.';
   static const trainTwoHand = 'Two-hand model';
+  static String trainTwoHandSkipped(Map<String, int> found) =>
+      'Two-hand model not trained: it needs 2 or more words (rest counts) '
+      'with 5 or more Both takes each. Found: '
+      '${[for (final e in found.entries) '${e.key} ${e.value}'].join(', ')}.';
   static String coverageSummary(int ready, int targets, int takes,
           int restTakes) =>
       '$ready of $targets letters ready · $takes takes · '
@@ -402,10 +425,13 @@ class AppStrings {
   static const recognitionSection = 'Recognition';
   static const recognitionSigningHand = 'Signing hand';
   static const recognitionSigningHandSubtitle =
-      'Which glove the phone reads signs from.';
+      'Which glove the phone reads signs from. Both: only the words '
+      'recorded with both gloves.';
   static const signingHandAuto = 'Auto';
   static const signingHandLeft = 'Left';
   static const signingHandRight = 'Right';
+  static const signingHandBoth = 'Both';
+  static String signingHandChip(String hand) => 'Hand: $hand';
   static const phoneRecognitionToggle = 'Phone recognition';
   static const phoneRecognitionToggleSubtitle =
       'Recognize signs on the phone until the glove sends its own results.';
@@ -557,7 +583,7 @@ class GuideText {
     ),
     calibrate: (
       title: 'Calibrate each glove',
-      body: 'Tap More, then Calibration. Copy the demo hand step by step, '
+      body: 'Tap Calibrate. Copy the demo hand step by step, '
           'so the glove learns your hand.',
     ),
     transcript: (
@@ -621,7 +647,7 @@ class GuideText {
     ),
     calibrate: (
       title: 'I-calibrate ang bawat guwantes',
-      body: 'Pindutin ang More, saka Calibration. Gayahin ang halimbawang '
+      body: 'Pindutin ang Calibrate. Gayahin ang halimbawang '
           'kamay bawat hakbang, para matutunan ng guwantes ang iyong kamay.',
     ),
     transcript: (

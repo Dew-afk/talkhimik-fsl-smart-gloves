@@ -30,7 +30,7 @@ I2C must use the explicit pins (`Wire.begin(IMU_SDA_PIN, IMU_SCL_PIN)`) — neve
 ### `glove-left.ino` / `glove-right.ino` — main sketch
 Setup, loop, and the data path. Named after its folder (Arduino requires the `.ino` name to match its folder).
 - **`setup()`** — Serial 115200, pin-map + R_DIV boot logs, `flexBegin()`, `imuBegin()`, `calibrationLoad()`, `bleBegin()`, pushes CAL_INFO, prints the boot line (`fw=… hand=… calibrated=… cal_id=…`).
-- **Packet builders** — `sendTelemetry()` (29-byte binary notify), `sendStatus()` (5-byte), `batteryPct()` (disabled by default: `PIN_BATTERY = -1` → 0xFF unknown).
+- **Packet builders** — `sendTelemetry()` (29-byte binary notify), `sendStatus()` (5-byte), `batteryPct()` (D2 divider from the battery, smoothed, LiPo curve; `PIN_BATTERY = -1` or no battery → 0xFF unknown).
 - **`applyCommand()`** — dispatches the 9 COMMAND opcodes (calibration wizard, rate, zero yaw, hand, vibrate).
 - **Feedback** — `ledUpdate()` (blink advertising / solid connected), `motorUpdate()` (PWM during VIBRATE).
 - **`loop()`** — fully `millis()`-scheduled, no `delay()`: one flex channel per 10 ms tick (round-robin → full 5-finger scan ≈ 50 ms), IMU update every 10 ms (100 Hz), TELEMETRY every 50 ms, STATUS every 250 ms.
