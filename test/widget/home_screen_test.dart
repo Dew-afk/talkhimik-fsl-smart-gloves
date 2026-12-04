@@ -14,6 +14,88 @@ import '../helpers/in_memory_settings_service.dart';
 import '../helpers/test_overrides.dart';
 
 void main() {
+  testWidgets('Home starts the recognizer; Stop and Start switch it',
+      (tester) async {
+    final settings = InMemorySettingsService();
+    final container = ProviderContainer(
+        overrides: testOverrides(settings: settings, tts: FakeTtsService()));
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: HomeScreen()),
+    ));
+    await tester.pumpAndSettle();
+    // No trip to Live/Developer needed for words to reach the transcript.
+    expect(container.exists(recognitionControllerProvider), isTrue);
+
+    expect(find.text(AppStrings.stopListening), findsOneWidget);
+    await tester.tap(find.byKey(const Key('listen-toggle')));
+    await tester.pumpAndSettle();
+    expect(await settings.phoneRecognitionEnabled(), isFalse);
+    expect(find.text(AppStrings.startListening), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('listen-toggle')));
+    await tester.pumpAndSettle();
+    expect(await settings.phoneRecognitionEnabled(), isTrue);
+    expect(find.text(AppStrings.stopListening), findsOneWidget);
+  });
+
+  testWidgets('the Hand menu on Home picks the signing hand and saves it',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = InMemorySettingsService();
+    final container = ProviderContainer(
+        overrides: testOverrides(settings: settings, tts: FakeTtsService()));
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: HomeScreen()),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.signingHandChip(AppStrings.signingHandAuto)),
+        findsOneWidget);
+    await tester.tap(find.byKey(const Key('signing-hand-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AppStrings.signingHandBoth).last);
+    await tester.pumpAndSettle();
+    expect(await settings.signingHand(), 'both');
+    expect(find.text(AppStrings.signingHandChip(AppStrings.signingHandBoth)),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Mute and Spell on the home screen switch and persist',
+      (tester) async {
+    // A narrow phone: the header row must not overflow.
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = InMemorySettingsService();
+    final container = ProviderContainer(
+        overrides: testOverrides(settings: settings, tts: FakeTtsService()));
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: HomeScreen()),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('mute-speech-toggle')));
+    await tester.pumpAndSettle();
+    expect(container.read(ttsControllerProvider).muted, isTrue);
+    expect(settings.muted, isTrue);
+    expect(find.byIcon(Icons.volume_off), findsOneWidget);
+
+    final spellBefore = container.read(transcriptControllerProvider).spellWords;
+    await tester.tap(find.byKey(const Key('spell-words-toggle')));
+    await tester.pumpAndSettle();
+    expect(container.read(transcriptControllerProvider).spellWords,
+        !spellBefore);
+  });
+
   testWidgets('renders status bar, transcript placeholder, and reply panel',
       (tester) async {
     await tester.pumpWidget(
@@ -152,17 +234,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Navigation (step 4): Calibration lives under the More destination;
-    // Record is a bottom-nav destination.
-    await tester.tap(find.text(AppStrings.moreTab));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(AppStrings.calibrationTitle).first);
+    // Calibrate is a bottom-nav destination (it replaced More).
+    expect(find.text('More'), findsNothing);
+    await tester.tap(find.text(AppStrings.calibrateTab));
     await tester.pumpAndSettle();
     // App bar + header band both show the title (design refresh).
     expect(find.text(AppStrings.calibrationTitle), findsNWidgets(2));
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text(AppStrings.recordModeTitle).first);
     await tester.pumpAndSettle();

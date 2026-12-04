@@ -14,6 +14,7 @@ class TrainedModelStore {
 
   static const oneHand = ('labels.json', 'weights.json');
   static const twoHand = ('labels_two.json', 'weights_two.json');
+  static const rightHand = ('labels_right.json', 'weights_right.json');
 
   Future<Directory> _dirFor(String person) async => Directory(
       '${(await _dirProvider()).path}/${person.isEmpty ? '_shared' : person.toLowerCase()}');
@@ -23,7 +24,11 @@ class TrainedModelStore {
   Future<void> save(String person, TrainingOutput out) async {
     final dir = await _dirFor(person);
     await dir.create(recursive: true);
-    for (final (names, model) in [(oneHand, out.oneHand), (twoHand, out.twoHand)]) {
+    for (final (names, model) in [
+      (oneHand, out.oneHand),
+      (rightHand, out.rightHand),
+      (twoHand, out.twoHand),
+    ]) {
       final labels = File('${dir.path}/${names.$1}');
       final weights = File('${dir.path}/${names.$2}');
       if (model == null) {
@@ -44,8 +49,11 @@ class TrainedModelStore {
 
   Future<bool> exists(String person) async {
     try {
-      return await File('${(await _dirFor(person)).path}/${oneHand.$1}').exists() ||
-          await File('${(await _dirFor(person)).path}/${twoHand.$1}').exists();
+      final dir = (await _dirFor(person)).path;
+      for (final names in [oneHand, rightHand, twoHand]) {
+        if (await File('$dir/${names.$1}').exists()) return true;
+      }
+      return false;
     } catch (_) {
       return false;
     }

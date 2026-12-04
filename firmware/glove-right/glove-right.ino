@@ -71,12 +71,29 @@ void sendStatus() {
 
 uint8_t batteryPct() {
 #if PIN_BATTERY >= 0
-  // XIAO VBAT divider ~1/2; map 3.3..4.2 V to 0..100 %. Approximation — and
-  // note ADC2 is blocked while the BLE radio is on, so this is disabled by
-  // default (PIN_BATTERY = -1 -> 0xFF unknown).
-  int raw = analogRead(PIN_BATTERY);
-  float v = raw * (3.3f / 4095.0f) * 2.0f;
-  return (uint8_t)constrain((v - 3.3f) / (4.2f - 3.3f) * 100.0f, 0.0f, 100.0f);
+  // Single-cell LiPo resting voltage -> charge (typical curve; volts x1000).
+  // shortcut: reads high while the TP4056 charges (it holds ~4.2 V) and dips
+  // under motor load; a fuel-gauge IC would fix both.
+  static const uint16_t MV[] = {3270, 3610, 3690, 3710, 3730, 3750, 3770,
+                                3790, 3800, 3820, 3840, 3850, 3870, 3910,
+                                3950, 3980, 4020, 4080, 4110, 4150, 4200};
+  static float smoothMv = 0;
+  uint32_t sum = 0;
+  for (int i = 0; i < 16; i++) sum += analogReadMilliVolts(PIN_BATTERY);
+  float mv = sum / 16.0f * BATTERY_DIVIDER;
+  // No battery / divider not fitted: report unknown, never a made-up value.
+  if (mv < 2500.0f || mv > 4500.0f) {
+    smoothMv = 0;
+    return 0xFF;
+  }
+  smoothMv = smoothMv == 0 ? mv : smoothMv + BATTERY_SMOOTHING * (mv - smoothMv);
+  if (smoothMv <= MV[0]) return 0;
+  for (int i = 1; i < 21; i++) {
+    if (smoothMv <= MV[i]) {  // 5 % per step, linear inside the step
+      return (uint8_t)((i - 1) * 5 + 5.0f * (smoothMv - MV[i - 1]) / (MV[i] - MV[i - 1]) + 0.5f);
+    }
+  }
+  return 100;
 #else
   return 0xFF;
 #endif
@@ -171,6 +188,9 @@ void setup() {
                 R_DIV[0], R_DIV[1], R_DIV[2], R_DIV[3], R_DIV[4]);
   pinMode(PIN_LED, OUTPUT);
   pinMode(PIN_MOTOR, OUTPUT);
+#if PIN_BATTERY >= 0
+  analogSetPinAttenuation(PIN_BATTERY, ADC_11db);  // 0..~3.1 V; divider gives <= 2.1 V
+#endif
 
   flexBegin();
   calibrationLoad();

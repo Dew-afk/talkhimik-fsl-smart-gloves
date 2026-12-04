@@ -9,7 +9,7 @@ import '../../core/theme/motion.dart';
 
 /// The real widgets the Get started tour points at. Each is wrapped in a
 /// KeyedSubtree with one of these keys where it is built (Home, the shell's
-/// More tab); a key with no widget on screen falls back to a centered card.
+/// Calibrate tab); a key with no widget on screen falls back to a centered card.
 abstract final class GuideTargets {
   static final connect = GlobalKey(debugLabel: 'guide-connect');
   static final status = GlobalKey(debugLabel: 'guide-status');

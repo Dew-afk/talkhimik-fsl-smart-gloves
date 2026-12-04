@@ -27,11 +27,14 @@
 
 // PIN_MAP_VERSION: hand.h (per glove).
 
-// Battery: the XIAO's VBAT divider sits on ADC2, which is unusable while the
-// BLE radio is on, so battery sensing is DISABLED by default (STATUS battery
-// byte = 0xFF = unknown). Set this to an ADC pin only if you accept flaky
-// reads; batteryPct() in the sketch implements the estimate.
-#define PIN_BATTERY       -1
+// Battery (TP4056 charger): the XIAO's own VBAT divider is on ADC2, which is
+// unusable while the BLE radio is on, so an external divider goes on D2
+// (GPIO3, ADC1):  battery + -> 100 kOhm -> D2 -> 100 kOhm -> GND, plus 100 nF
+// from D2 to GND. Set PIN_BATTERY to -1 if no divider is fitted (STATUS
+// battery byte = 0xFF = unknown; a floating pin would read noise).
+#define PIN_BATTERY        3   // D2
+#define BATTERY_DIVIDER 2.0f   // (R_top + R_bottom) / R_bottom
+#define BATTERY_SMOOTHING 0.05f  // EMA weight per STATUS (250 ms): ~5 s settle
 
 // ---- Flex channels ----------------------------------------------------------
 // Order everywhere: thumb, pointer, middle, ring, pinky (calibration order and
@@ -49,7 +52,7 @@ static const char* FLEX_NAMES[5] = {"thumb", "pointer", "middle", "ring", "pinky
 #define COMMAND_CHAR_UUID   "3f8d2a6b-9c4e-4d7f-a1e3-6b5c8d0e2f49"
 #define STATUS_CHAR_UUID    "c2b6e8d4-1a7f-4c3e-9d5b-0f2a6e8c4d73"
 #define CAL_INFO_CHAR_UUID  "a1f2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"   // read + notify
-#define FW_VERSION "1.3.1"        // sent in CAL_INFO + printed at boot
+#define FW_VERSION "1.3.2"        // sent in CAL_INFO + printed at boot
 
 // ---- Timing ------------------------------------------------------------------
 #define TELEMETRY_RATE_MS   50   // default notify period (SET_RATE 0x05 overrides)

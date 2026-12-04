@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -143,7 +145,19 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
         dir, ref.read(coverageControllerProvider).stillPhrases);
     files.add(XFile(words.path));
     if (!mounted) return;
-    await SharePlus.instance.share(ShareParams(files: files));
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      // A file deleted since the list was built would fail the whole share.
+      final existing = [
+        for (final f in files)
+          if (await File(f.path).exists()) f
+      ];
+      await SharePlus.instance.share(ShareParams(files: existing));
+    } catch (e) {
+      // Before, a failure here was silent: the button looked dead.
+      messenger.showSnackBar(
+          SnackBar(content: Text(AppStrings.shareAllFailed(e))));
+    }
   }
 
   static String _display(String label) {
@@ -661,11 +675,33 @@ class _TrainCard extends ConsumerWidget {
             ],
             if (t.result?.oneHand case final m?) ...[
               const SizedBox(height: 8),
-              Text(line(AppStrings.trainOneHand, m), key: const Key('train-one')),
+              Text(
+                  line(
+                      m.hand == 'R' ? AppStrings.trainRight : AppStrings.trainLeft,
+                      m),
+                  key: const Key('train-one')),
+            ],
+            if (t.result?.rightHand case final m?) ...[
+              const SizedBox(height: 4),
+              Text(line(AppStrings.trainRight, m),
+                  key: const Key('train-right')),
+            ],
+            for (final h in t.result?.handsSkipped ?? const <String>{}) ...[
+              const SizedBox(height: 4),
+              Text(
+                  AppStrings.trainHandSkipped(
+                      h == 'R' ? AppStrings.trainRight : AppStrings.trainLeft),
+                  key: Key('train-skipped-$h'),
+                  style: text.bodySmall),
             ],
             if (t.result?.twoHand case final m?) ...[
               const SizedBox(height: 4),
               Text(line(AppStrings.trainTwoHand, m), key: const Key('train-two')),
+            ],
+            if (t.result?.twoHandSkipped case final found?) ...[
+              const SizedBox(height: 4),
+              Text(AppStrings.trainTwoHandSkipped(found),
+                  key: const Key('train-two-skipped'), style: text.bodySmall),
             ],
             if (t.hasPhoneModel && t.result == null) ...[
               const SizedBox(height: 8),

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:talkhimik_app/application/providers.dart';
 import 'package:talkhimik_app/domain/classifier/model_bundle.dart';
+import 'package:talkhimik_app/domain/classifier/recognition_constants.dart';
 import 'package:talkhimik_app/domain/models/device_status.dart';
 import 'package:talkhimik_app/domain/models/gesture_result.dart';
 import 'package:talkhimik_app/domain/models/telemetry_packet.dart';
@@ -82,10 +85,15 @@ ModelBundle testBundle(
 void main() {
   (ProviderContainer, FakeGloveConnection, FakeGloveConnection, InMemorySettingsService,
       InMemoryLogStore, FakeTtsService) makeContainer(
-      {bool mock = false, ModelBundle? bundle, ModelBundle? twoHand}) {
+      {bool mock = false,
+      ModelBundle? bundle,
+      ModelBundle? twoHand,
+      ModelBundle? rightBundle,
+      bool savedRecognitionOff = false}) {
     final left = FakeGloveConnection();
     final right = FakeGloveConnection();
     final settings = InMemorySettingsService();
+    if (savedRecognitionOff) unawaited(settings.setPhoneRecognitionEnabled(false));
     final logs = InMemoryLogStore();
     final tts = FakeTtsService();
     final c = ProviderContainer(overrides: [
@@ -99,10 +107,13 @@ void main() {
       modelBundleProvider.overrideWith((ref) => Future.value(bundle)),
       twoHandModelBundleProvider
           .overrideWith((ref) => Future.value(twoHand)),
+      rightModelBundleProvider
+          .overrideWith((ref) => Future.value(rightBundle)),
     ]);
     addTearDown(c.dispose);
     c.read(liveControllerProvider);
-    c.read(recognitionControllerProvider);
+    // A saved Stop: settings load before the recognizer starts, as in the app.
+    if (!savedRecognitionOff) c.read(recognitionControllerProvider);
     return (c, left, right, settings, logs, tts);
   }
 
@@ -286,6 +297,23 @@ void main() {
     expect(c.read(recognitionControllerProvider).lastEmittedLabel, isNull);
   });
 
+  test('a saved Stop is honoured after a restart', () async {
+    final (c, left, _, _, _, _) = makeContainer(savedRecognitionOff: true);
+    c.read(transcriptControllerProvider);
+    while (!c.read(settingsControllerProvider).loaded) {
+      await pump(c);
+    }
+    c.read(recognitionControllerProvider);
+    await pump(c);
+
+    left.emitStatus(const DeviceStatusPacket(uncalibrated: false));
+    for (var i = 0; i < 25; i++) {
+      left.emitTelemetry(fistFrame(i));
+      await pump(c);
+    }
+    expect(c.read(transcriptControllerProvider).entries, isEmpty);
+  });
+
   test('the Developer toggle off stops recognition entirely', () async {
     final (c, left, _, _, _, _) = makeContainer();
     await pump(c);
@@ -372,10 +400,11 @@ void main() {
     expect(tts.spoken, contains('Kain'));
   });
 
-  test('both gloves on: a confident two-hand word wins over the one-hand '
-      'REST', () async {
+  test('signing hand Both: the two-hand word wins over the one-hand REST',
+      () async {
     final (c, left, right, _, _, _) = makeContainer(
         bundle: testBundle(floor: 0.5, hand: 'R'), twoHand: twoHandBundle());
+    await c.read(settingsControllerProvider.notifier).setSigningHand('both');
     c.read(transcriptControllerProvider);
     await c.read(modelBundleProvider.future);
     await c.read(twoHandModelBundleProvider.future);
@@ -402,10 +431,13 @@ void main() {
     expect(entries.map((e) => e.filipino), ['Salamat']);
   });
 
-  test('both gloves on: a confident two-hand word beats a confident '
-      'one-hand word', () async {
+  Future<List<String>> bothFists(String signingHand,
+      {ModelBundle? twoHand}) async {
     final (c, left, right, _, _, _) = makeContainer(
-        bundle: testBundle(floor: 0.5, hand: 'R'), twoHand: twoHandBundle());
+        bundle: testBundle(floor: 0.5, hand: 'R'), twoHand: twoHand);
+    await c
+        .read(settingsControllerProvider.notifier)
+        .setSigningHand(signingHand);
     c.read(transcriptControllerProvider);
     await c.read(modelBundleProvider.future);
     await c.read(twoHandModelBundleProvider.future);
@@ -417,8 +449,43 @@ void main() {
       right.emitTelemetry(fistFrame(i, hand: GloveHand.right)); // one-hand: A
       await pump(c);
     }
-    final entries = c.read(transcriptControllerProvider).entries;
-    expect(entries.map((e) => e.filipino), ['Salamat']);
+    return [
+      for (final e in c.read(transcriptControllerProvider).entries) e.filipino
+    ];
+  }
+
+  test('signing hand Both: the two-hand word beats a confident one-hand word',
+      () async {
+    expect(await bothFists('both', twoHand: twoHandBundle()), ['Salamat']);
+  });
+
+  test('Auto ignores the two-hand model: one-hand words only', () async {
+    expect(await bothFists('auto', twoHand: twoHandBundle()), ['A']);
+  });
+
+  test('signing hand Both without a two-hand model says nothing', () async {
+    expect(await bothFists('both'), isEmpty);
+  });
+
+  test('the right glove uses its own model; the left keeps the main one',
+      () async {
+    final (c, _, right, _, _, _) = makeContainer(
+        bundle: testBundle(floor: 0.5), // left model
+        rightBundle: testBundle(floor: 0.5, hand: 'R'));
+    c.read(transcriptControllerProvider);
+    await c.read(modelBundleProvider.future);
+    await c.read(rightModelBundleProvider.future);
+    await pump(c);
+    right.emitStatus(const DeviceStatusPacket(uncalibrated: false));
+    for (var i = 0; i < 25; i++) {
+      right.emitTelemetry(fistFrame(i, hand: GloveHand.right));
+      await pump(c);
+    }
+    final recog = c.read(recognitionControllerProvider);
+    expect(recog.activeHand, GloveHand.right);
+    expect(recog.classifier, RecognitionConstants.tfliteSource);
+    expect(c.read(transcriptControllerProvider).entries.map((e) => e.filipino),
+        ['A']);
   });
 
   test('C4: below the confidence floor nothing is emitted (counts as a '

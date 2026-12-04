@@ -57,7 +57,7 @@ class RecognitionState {
   /// (glove takes precedence). Cleared on disconnect.
   final bool pausedForLabelPackets;
 
-  /// Persisted preference: 'auto' | 'left' | 'right'.
+  /// Persisted preference: 'auto' | 'left' | 'right' | 'both'.
   final String signingHandPref;
 
   /// Hand currently being classified, or null when none is connected.
@@ -153,7 +153,8 @@ class RecognitionController extends Notifier<RecognitionState> {
         (prev, next) => state = state.copyWith(signingHandPref: next));
     ref.listen(
         settingsControllerProvider.select((s) => s.phoneRecognitionEnabled),
-        (prev, next) => _userEnabled = next);
+        (prev, next) => _userEnabled = next,
+        fireImmediately: true);
     ref.onDispose(() {
       for (final s in _subs) {
         unawaited(s.cancel());
@@ -208,7 +209,11 @@ class RecognitionController extends Notifier<RecognitionState> {
     final hand = _resolveHand(live);
     final handState = hand == null ? null : live.forHand(hand);
     final telemetry = handState?.telemetry;
-    final bundle = ref.read(modelBundleProvider).value;
+    // The right glove uses its own model when one was trained.
+    final bundle = (hand == GloveHand.right
+            ? ref.read(rightModelBundleProvider).value
+            : null) ??
+        ref.read(modelBundleProvider).value;
     final classifier = _classifierFor(hand, bundle);
 
     state = state.copyWith(
@@ -256,18 +261,31 @@ class RecognitionController extends Notifier<RecognitionState> {
     var floor = classifier.confidenceFloor;
     var rest = classifier.restLabel;
     var labels = bundle?.labels;
-    // Both gloves on: a confident two-hand word always beats the one-hand
-    // guess — it saw the left hand too (e.g. Maraming Salamat's right hand
-    // alone looks like Salamat).
-    final two = _twoHandPrediction(live, now);
-    if (two != null) {
-      final (p, spec) = two;
-      if (p.label != spec.restClass && p.confidence >= spec.confidenceFloor) {
-        prediction = p;
-        floor = spec.confidenceFloor;
-        rest = spec.restClass;
-        labels = spec;
+    // Signing hand Both = the two-hand model alone; Auto/Left/Right = the
+    // one-hand model alone, so the two datasets never compete.
+    if (state.signingHandPref == 'both') {
+      final two = _twoHandPrediction(live, now);
+      if (two == null) {
+        _stabilizer.reset();
+        state = state.copyWith(
+          blockedReason: 'needs both gloves + two-hand model',
+          rawClass: null,
+          rawLabel: null,
+          rawConfidence: null,
+          voteCount: 0,
+        );
+        return;
       }
+      final (p, spec) = two;
+      prediction = p;
+      floor = spec.confidenceFloor;
+      rest = spec.restClass;
+      labels = spec;
+      state = state.copyWith(
+        classifier: _twoHand!.source,
+        modelVersion: _twoHand!.modelVersion,
+        modelTrainedOn: spec.trainedOnSummary,
+      );
     }
     // Trained-model semantics: below the confidence floor or the REST
     // class counts as neutral (a release), never an emission (concept
@@ -367,6 +385,7 @@ class RecognitionController extends Notifier<RecognitionState> {
       case 'left':
         return GloveHand.left;
       case 'right':
+      case 'both': // movement and staleness follow the right glove
         return GloveHand.right;
       default:
         final leftLive = live.left.telemetry != null;

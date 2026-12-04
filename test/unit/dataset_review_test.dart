@@ -129,6 +129,59 @@ void main() {
     expect(TakeReview.review(cleaned).count(TakeGrade.bad), 0);
   });
 
+  group('Both mode', () {
+    ReviewSession half(String id, GloveHand hand, List<ReviewRow> rows) =>
+        ReviewSession(
+          sessionId: id,
+          csvName: '$id.csv',
+          sidecarName: '${id}_sidecar.json',
+          hand: hand,
+          signerId: 'dewey',
+          twoHand: true,
+          excludedTakes: const {},
+          trimmedTakes: const {},
+          rows: rows,
+        );
+    // Same left hand for both words: only the right glove tells them apart.
+    final left = half('L1', GloveHand.left, [
+      for (var i = 1; i <= 8; i++) ...take('A', i, fist),
+      for (var i = 11; i <= 18; i++) ...take('B', i, fist),
+    ]);
+    List<ReviewRow> rightRows({bool lose3 = false}) => [
+          for (var i = 1; i <= 8; i++)
+            ...take('A', i, flat, t0: 50, n: lose3 && i == 3 ? 2 : 6),
+          for (var i = 11; i <= 18; i++) ...take('B', i, fist, t0: 50),
+        ];
+
+    test('pairs each left session with the right one recorded with it', () {
+      final other = half('R0', GloveHand.right,
+          take('A', 1, flat, t0: 9000000)); // another time: not a match
+      final paired = TakeReview.pairBoth([
+        left,
+        other,
+        half('R1', GloveHand.right, rightRows()),
+        half('L2', GloveHand.left, take('A', 1, fist, t0: 5000000)), // alone
+      ]);
+      expect(paired, hasLength(1));
+      expect(paired.single.right!.sessionId, 'R1');
+      expect(paired.single.rows.every((r) => r.partner != null), isTrue);
+    });
+
+    test('words that differ only in the right hand are told apart', () {
+      final r = TakeReview.review(TakeReview.pairBoth(
+          [left, half('R1', GloveHand.right, rightRows())]));
+      expect(r.count(TakeGrade.good), 16);
+      expect(r.words.every((w) => !w.veryClose), isTrue);
+    });
+
+    test('a take missing most right readings is flagged', () {
+      final r = TakeReview.review(TakeReview.pairBoth(
+          [left, half('R1', GloveHand.right, rightRows(lose3: true))]));
+      expect(report(r, 3).issues, contains(TakeIssue.otherGloveMissing));
+      expect(report(r, 4).issues, isNot(contains(TakeIssue.otherGloveMissing)));
+    });
+  });
+
   group('writer', () {
     late Directory dir;
     late DatasetFileWriter writer;

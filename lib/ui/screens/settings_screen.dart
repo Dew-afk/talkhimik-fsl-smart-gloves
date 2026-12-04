@@ -6,6 +6,7 @@ import '../../core/strings/app_strings.dart';
 import '../../data/glove/mock_glove_connection.dart';
 import '../../domain/models/telemetry_packet.dart';
 import '../widgets/ble_diagnostics_panel.dart';
+import '../widgets/demo_controls.dart';
 import '../widgets/header_band.dart';
 import '../widgets/recognition_debug_panel.dart';
 
@@ -67,12 +68,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 16),
           _section(context, 'Speech'),
-          SwitchListTile(
-            title: const Text('Mute speech'),
-            subtitle: const Text('Quiet settings (FR-2)'),
-            value: tts.muted,
-            onChanged: (v) => ttsController.setMuted(v),
-          ),
           ListTile(
             title: const Text('Speech rate'),
             subtitle: Text('${tts.rate.toStringAsFixed(1)}×'),
@@ -130,13 +125,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           const SizedBox(height: 16),
           _section(context, AppStrings.spellSection),
-          SwitchListTile(
-            key: const Key('spell-words-toggle'),
-            title: const Text(AppStrings.spellToggle),
-            subtitle: const Text(AppStrings.spellToggleSubtitle),
-            value: transcript.spellWords,
-            onChanged: (v) => transcriptController.setSpellWords(v),
-          ),
+          Text(AppStrings.spellDelayHint,
+              style: Theme.of(context).textTheme.bodySmall),
           ListTile(
             enabled: transcript.spellWords,
             title: Text(AppStrings.spellDelayLabel(transcript.spellDelayMs)),
@@ -151,25 +141,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ? (v) => transcriptController.setSpellDelayMs(v.round())
                   : null,
             ),
-          ),
-          const SizedBox(height: 16),
-          _section(context, AppStrings.recognitionSection),
-          ListTile(
-            title: const Text(AppStrings.recognitionSigningHand),
-            subtitle: const Text(AppStrings.recognitionSigningHandSubtitle),
-          ),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(
-                  value: 'auto', label: Text(AppStrings.signingHandAuto)),
-              ButtonSegment(
-                  value: 'left', label: Text(AppStrings.signingHandLeft)),
-              ButtonSegment(
-                  value: 'right', label: Text(AppStrings.signingHandRight)),
-            ],
-            selected: {participant.signingHand},
-            onSelectionChanged: (selection) =>
-                settingsController.setSigningHand(selection.first),
           ),
           const SizedBox(height: 16),
           _section(context, AppStrings.personSection),
@@ -269,6 +240,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 style: Theme.of(context).textTheme.titleSmall),
             tilePadding: EdgeInsets.zero,
             children: [
+              // Mock-only demo controls (moved here from the old More tab).
+              if (ref.watch(gloveIsMockProvider)) const DemoControls(),
               SwitchListTile(
                 title: const Text('Force mock glove'),
                 subtitle: const Text('Swaps the connection live; '

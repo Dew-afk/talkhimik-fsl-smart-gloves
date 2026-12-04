@@ -65,7 +65,7 @@ divider: 3.3 V → sensor → pin → 10 kΩ → GND.
 | IMU SCL | D9 | GPIO8 | |
 | Vibration motor | D10 | GPIO9 | PWM → 47 kΩ → NPN base, flyback diode across motor |
 | Status LED | (onboard) | GPIO21 | blinks while advertising, solid when connected |
-| Battery sense | — | disabled | XIAO VBAT divider is on ADC2, blocked while the BLE radio is on → STATUS battery = 0xFF |
+| Battery sense | D2 | GPIO3 | battery + → 100 kΩ → D2 → 100 kΩ → GND, 100 nF D2–GND (TP4056 charger). The XIAO VBAT divider is on ADC2 (blocked with BLE on), so it is not used. `PIN_BATTERY -1` = none → 0xFF |
 
 All ADC2 pins are avoided (disabled while the BLE radio is on). D2 (GPIO3, a
 strapping pin) is not used.
@@ -239,7 +239,7 @@ a right-hand rotation about +X.
 
 ## Assumptions
 
-- Battery sensing disabled (ADC2 conflict) → STATUS battery 0xFF; hook in `config.h`.
+- Battery % (fw 1.3.2): external D2 divider, smoothed ~5 s, LiPo curve. Reads high while charging and dips under motor load. No battery/divider (outside 2.5–4.5 V) → 0xFF.
 - The hand is fixed by the flashed folder (`hand.h`); `SET_HAND` cannot change it.
 - Yaw has no magnetometer reference — drifts; the dashboard can send `ZERO_YAW`.
 - Exactly one central per glove (advertising stops on connect, restarts on disconnect).

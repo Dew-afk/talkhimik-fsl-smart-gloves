@@ -16,23 +16,26 @@ class DatasetReviewState {
   });
 
   final bool loading;
-  final GloveHand hand;
 
-  /// The active person's one-hand sessions for [hand].
+  /// Null = Both mode (two-hand takes, left and right files together).
+  final GloveHand? hand;
+
+  /// The active person's sessions for [hand] (Both: left halves, each
+  /// carrying its right half).
   final List<ReviewSession> sessions;
   final DatasetReview review;
   final String person;
 
   DatasetReviewState copyWith({
     bool? loading,
-    GloveHand? hand,
+    GloveHand? Function()? hand,
     List<ReviewSession>? sessions,
     DatasetReview? review,
     String? person,
   }) =>
       DatasetReviewState(
         loading: loading ?? this.loading,
-        hand: hand ?? this.hand,
+        hand: hand == null ? this.hand : hand(),
         sessions: sessions ?? this.sessions,
         review: review ?? this.review,
         person: person ?? this.person,
@@ -60,14 +63,16 @@ class DatasetReviewController extends Notifier<DatasetReviewState> {
     };
     final all = await ref.read(datasetWriterProvider).readReviewSessions();
     if (!ref.mounted) return;
-    final mine = [
+    final both = state.hand == null;
+    final picked = [
       for (final s in all)
-        if (!s.twoHand &&
-            s.hand == state.hand &&
+        if (s.twoHand == both &&
+            (both || s.hand == state.hand) &&
             !open.contains(s.sessionId) &&
             (person.isEmpty || s.signerId == person))
           s,
     ];
+    final mine = both ? TakeReview.pairBoth(picked) : picked;
     state = state.copyWith(
         loading: false,
         sessions: mine,
@@ -75,26 +80,24 @@ class DatasetReviewController extends Notifier<DatasetReviewState> {
         person: person);
   }
 
-  Future<void> setHand(GloveHand hand) async {
-    state = state.copyWith(hand: hand);
+  /// [hand] null = Both mode.
+  Future<void> setHand(GloveHand? hand) async {
+    state = state.copyWith(hand: () => hand);
     await load();
   }
 
   /// Leaves a take out of training, or puts it back.
   Future<void> toggleExcluded(TakeReport take) async {
     final s = _session(take.sessionId);
-    final excluded = {...s.excludedTakes};
-    if (!excluded.remove(take.takeId)) excluded.add(take.takeId);
-    await ref
-        .read(datasetWriterProvider)
-        .setExcludedTakes(s.sidecarName, excluded);
+    await _exclude(s, {take.takeId}, !s.excludedTakes.contains(take.takeId));
     await load();
   }
 
   Future<void> trim(TakeReport take) async {
-    await ref
-        .read(datasetWriterProvider)
-        .trimTake(_session(take.sessionId), take.takeId);
+    final s = _session(take.sessionId);
+    for (final half in [s, ?s.right]) {
+      await ref.read(datasetWriterProvider).trimTake(half, take.takeId);
+    }
     await ref.read(datasetRecorderControllerProvider.notifier).filesEdited();
     await load();
   }
@@ -106,7 +109,10 @@ class DatasetReviewController extends Notifier<DatasetReviewState> {
   Future<void> deleteAll(Iterable<TakeReport> takes) async {
     final writer = ref.read(datasetWriterProvider);
     for (final e in _bySession(takes).entries) {
-      await writer.deleteTakeRows(_session(e.key), e.value);
+      final s = _session(e.key);
+      for (final half in [s, ?s.right]) {
+        await writer.deleteTakeRows(half, e.value);
+      }
     }
     await ref.read(datasetRecorderControllerProvider.notifier).filesEdited();
     await load();
@@ -114,16 +120,22 @@ class DatasetReviewController extends Notifier<DatasetReviewState> {
 
   /// Leaves several takes out of training ([exclude]) or puts them back.
   Future<void> setExcluded(Iterable<TakeReport> takes, bool exclude) async {
-    final writer = ref.read(datasetWriterProvider);
     for (final e in _bySession(takes).entries) {
-      final s = _session(e.key);
-      await writer.setExcludedTakes(
-          s.sidecarName,
-          exclude
-              ? s.excludedTakes.union(e.value)
-              : s.excludedTakes.difference(e.value));
+      await _exclude(_session(e.key), e.value, exclude);
     }
     await load();
+  }
+
+  /// Marks [takes] left out (or back in) in the session's sidecar, and in
+  /// its right half's in Both mode so the two files stay in step.
+  Future<void> _exclude(ReviewSession s, Set<int> takes, bool exclude) async {
+    for (final half in [s, ?s.right]) {
+      await ref.read(datasetWriterProvider).setExcludedTakes(
+          half.sidecarName,
+          exclude
+              ? half.excludedTakes.union(takes)
+              : half.excludedTakes.difference(takes));
+    }
   }
 
   static Map<String, Set<int>> _bySession(Iterable<TakeReport> takes) {
@@ -140,14 +152,12 @@ class DatasetReviewController extends Notifier<DatasetReviewState> {
 
   /// Leaves out every bad take (undoable from each take's menu).
   Future<void> autoClean() async {
-    final writer = ref.read(datasetWriterProvider);
     final cleaned = TakeReview.withoutBad(state.sessions, state.review);
     for (var i = 0; i < cleaned.length; i++) {
-      if (cleaned[i].excludedTakes.length !=
-          state.sessions[i].excludedTakes.length) {
-        await writer.setExcludedTakes(
-            cleaned[i].sidecarName, cleaned[i].excludedTakes);
-      }
+      final added = cleaned[i]
+          .excludedTakes
+          .difference(state.sessions[i].excludedTakes);
+      if (added.isNotEmpty) await _exclude(state.sessions[i], added, true);
     }
     await load();
   }

@@ -41,16 +41,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     // running. NEVER on a phone: the mock must not start itself there even
     // when Force mock is on (bugfix) — there it connects explicitly.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (GloveConnectionFactory.isMobile ||
-          !ref.read(gloveIsMockProvider)) {
+      if (GloveConnectionFactory.isMobile || !ref.read(gloveIsMockProvider)) {
         return;
       }
       final gloveController = ref.read(gloveControllerProvider.notifier);
       await gloveController.connect();
       await ref.read(rightGloveControllerProvider.notifier).connect();
       if (!mounted) return;
-      final scenarioName =
-          await ref.read(settingsServiceProvider).demoScenario();
+      final scenarioName = await ref
+          .read(settingsServiceProvider)
+          .demoScenario();
       if (scenarioName == null || !mounted) return;
       final glove = ref.read(gloveConnectionProvider);
       if (glove is MockGloveConnection) {
@@ -67,6 +67,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final live = ref.watch(liveControllerProvider);
     final phase = ref.watch(gloveControllerProvider).phase;
     final isMock = ref.watch(gloveIsMockProvider);
+    final listening = ref.watch(
+      settingsControllerProvider.select((s) => s.phoneRecognitionEnabled),
+    );
+    // Starts the recognizer with Home: it used to start only when a
+    // Developer panel first read it, so no words showed until then.
+    ref.listen(recognitionControllerProvider, (_, _) {});
 
     return Scaffold(
       appBar: AppBar(
@@ -88,9 +94,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           IconButton(
             key: GuideTargets.help,
-            tooltip: GuideText.of(ref.watch(settingsControllerProvider
-                    .select((s) => s.guideLanguage)))
-                .helpTooltip,
+            tooltip: GuideText.of(
+              ref.watch(
+                settingsControllerProvider.select((s) => s.guideLanguage),
+              ),
+            ).helpTooltip,
             icon: const Icon(Icons.help_outline),
             onPressed: () => showGetStartedTour(context, ref),
           ),
@@ -106,7 +114,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: KeyedSubtree(
-                      key: GuideTargets.status, child: DeviceStatusBar()),
+                    key: GuideTargets.status,
+                    child: DeviceStatusBar(),
+                  ),
                 ),
                 // Compact live-hand preview card: the signature feature on
                 // the main screen (glass, tap → Live). Hidden on very
@@ -118,12 +128,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: FadeIn(
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
-                        onTap: () =>
-                            Navigator.of(context).pushNamed('/live'),
+                        onTap: () => Navigator.of(context).pushNamed('/live'),
                         child: Container(
                           height: 110,
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
@@ -135,9 +143,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .outlineVariant),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
+                            ),
                           ),
                           child: Stack(
                             children: [
@@ -151,11 +160,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     child: HandView(
                                       compact: true,
                                       target: HandPose.fromTelemetry(
-                                          live.left.telemetry, GloveHand.left,
-                                          weakMask:
-                                              live.left.calInfo?.weakMask ?? 0),
-                                      stale:
-                                          live.left.isStaleAt(DateTime.now()),
+                                        live.left.telemetry,
+                                        GloveHand.left,
+                                        weakMask:
+                                            live.left.calInfo?.weakMask ?? 0,
+                                      ),
+                                      stale: live.left.isStaleAt(
+                                        DateTime.now(),
+                                      ),
                                       uncalibrated: live.left.uncalibrated,
                                     ),
                                   ),
@@ -163,15 +175,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     child: HandView(
                                       compact: true,
                                       target: HandPose.fromTelemetry(
-                                          live.right.telemetry,
-                                          GloveHand.right,
-                                          weakMask:
-                                              live.right.calInfo?.weakMask ??
-                                                  0),
-                                      stale: live.right
-                                          .isStaleAt(DateTime.now()),
-                                      uncalibrated:
-                                          live.right.uncalibrated,
+                                        live.right.telemetry,
+                                        GloveHand.right,
+                                        weakMask:
+                                            live.right.calInfo?.weakMask ?? 0,
+                                      ),
+                                      stale: live.right.isStaleAt(
+                                        DateTime.now(),
+                                      ),
+                                      uncalibrated: live.right.uncalibrated,
                                     ),
                                   ),
                                 ],
@@ -195,32 +207,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           // Slim transcript header: a label + the one
                           // existing action (Clear) — no full-width band.
                           Padding(
-                            padding:
-                                const EdgeInsets.fromLTRB(16, 4, 8, 0),
+                            padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
                             child: Row(
                               children: [
                                 Text(
                                   AppStrings.transcriptHeader,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium
+                                  style: Theme.of(context).textTheme.labelMedium
                                       ?.copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant),
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
                                 ),
-                                const Spacer(),
-                                IconButton(
-                                  tooltip: AppStrings.clearTranscript,
-                                  visualDensity:
-                                      VisualDensity.compact,
-                                  icon: const Icon(
-                                      Icons.delete_sweep_outlined),
-                                  onPressed: () => ref
-                                      .read(
-                                          transcriptControllerProvider
-                                              .notifier)
-                                      .clear(),
+                                const SizedBox(width: 8),
+                                // Mute/Spell (moved from Settings) + Clear;
+                                // at large text they wrap, not overflow.
+                                Expanded(
+                                  child: Wrap(
+                                    alignment: WrapAlignment.end,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 6,
+                                    children: [
+                                      ..._quickToggles(ref),
+                                      IconButton(
+                                        tooltip: AppStrings.clearTranscript,
+                                        visualDensity: VisualDensity.compact,
+                                        icon: const Icon(
+                                          Icons.delete_sweep_outlined,
+                                        ),
+                                        onPressed: () => ref
+                                            .read(
+                                              transcriptControllerProvider
+                                                  .notifier,
+                                            )
+                                            .clear(),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -248,10 +272,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   key: GuideTargets.connect,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: phase == GloveConnectionPhase.ready
-                      ? FilledButton.icon(
-                          icon: const Icon(Icons.graphic_eq, size: 18),
-                          label: const Text(AppStrings.listening),
-                          onPressed: null,
+                      // Wraps under the button at large text sizes.
+                      ? Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            listening
+                                  ? FilledButton.tonalIcon(
+                                      key: const Key('listen-toggle'),
+                                      icon: const Icon(Icons.stop, size: 18),
+                                      label: const Text(
+                                        AppStrings.stopListening,
+                                      ),
+                                      onPressed: () => ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setPhoneRecognitionEnabled(false),
+                                    )
+                                  : FilledButton.icon(
+                                      key: const Key('listen-toggle'),
+                                      icon: const Icon(
+                                        Icons.play_arrow,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        AppStrings.startListening,
+                                      ),
+                                      onPressed: () => ref
+                                          .read(
+                                            settingsControllerProvider.notifier,
+                                          )
+                                          .setPhoneRecognitionEnabled(true),
+                                    ),
+                            const _SigningHandMenu(),
+                          ],
                         )
                       : FilledButton.icon(
                           key: DeviceStatusBar.connectButtonKey,
@@ -262,8 +319,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 .read(gloveControllerProvider.notifier)
                                 .connect();
                             await ref
-                                .read(
-                                    rightGloveControllerProvider.notifier)
+                                .read(rightGloveControllerProvider.notifier)
                                 .connect();
                           },
                         ),
@@ -281,6 +337,79 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// Mute speech and spelling mode, one tap from the transcript (the send
+/// timing stays in Settings).
+List<Widget> _quickToggles(WidgetRef ref) {
+  final muted = ref.watch(ttsControllerProvider.select((s) => s.muted));
+  final spell = ref.watch(
+    transcriptControllerProvider.select((s) => s.spellWords),
+  );
+  return [
+    Tooltip(
+      message: AppStrings.muteSpeech,
+      child: FilterChip(
+        key: const Key('mute-speech-toggle'),
+        visualDensity: VisualDensity.compact,
+        labelPadding: const EdgeInsets.only(right: 4),
+        avatar: Icon(muted ? Icons.volume_off : Icons.volume_up, size: 18),
+        showCheckmark: false,
+        label: const Text(AppStrings.muteChip),
+        selected: muted,
+        onSelected: (v) => ref.read(ttsControllerProvider.notifier).setMuted(v),
+      ),
+    ),
+    Tooltip(
+      message: AppStrings.spellToggleSubtitle,
+      child: FilterChip(
+        key: const Key('spell-words-toggle'),
+        visualDensity: VisualDensity.compact,
+        labelPadding: const EdgeInsets.only(right: 4),
+        avatar: const Icon(Icons.abc, size: 18),
+        showCheckmark: false,
+        label: const Text(AppStrings.spellChip),
+        selected: spell,
+        onSelected: (v) =>
+            ref.read(transcriptControllerProvider.notifier).setSpellWords(v),
+      ),
+    ),
+  ];
+}
+
+/// Which glove(s) the phone reads (moved here from Settings). Both = the
+/// two-hand model only.
+class _SigningHandMenu extends ConsumerWidget {
+  const _SigningHandMenu();
+
+  static const _labels = {
+    'auto': AppStrings.signingHandAuto,
+    'left': AppStrings.signingHandLeft,
+    'right': AppStrings.signingHandRight,
+    'both': AppStrings.signingHandBoth,
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hand = ref.watch(
+      settingsControllerProvider.select((s) => s.signingHand),
+    );
+    return PopupMenuButton<String>(
+      key: const Key('signing-hand-menu'),
+      tooltip: AppStrings.recognitionSigningHandSubtitle,
+      initialValue: hand,
+      onSelected: (v) =>
+          ref.read(settingsControllerProvider.notifier).setSigningHand(v),
+      itemBuilder: (_) => [
+        for (final e in _labels.entries)
+          PopupMenuItem(value: e.key, child: Text(e.value)),
+      ],
+      child: Chip(
+        avatar: const Icon(Icons.back_hand_outlined, size: 18),
+        label: Text(AppStrings.signingHandChip(_labels[hand] ?? hand)),
       ),
     );
   }
