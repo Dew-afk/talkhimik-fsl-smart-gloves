@@ -85,7 +85,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           if (tts.voices.isNotEmpty)
             ListTile(
               title: const Text('Voice'),
-              trailing: DropdownButton<String>(
+              // Below the label, full width: beside it, a long voice name
+              // squeezed the label to one letter per line.
+              subtitle: DropdownButton<String>(
+                isExpanded: true,
                 value: tts.voice ?? tts.voices.first.id,
                 items: [
                   for (final v in tts.voices)
@@ -251,7 +254,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               ListTile(
                 title: const Text('Startup demo scenario'),
-                trailing: DropdownButton<String?>(
+                subtitle: DropdownButton<String?>(
+                  isExpanded: true,
                   value: participant.demoScenario,
                   hint: const Text('None'),
                   items: [
