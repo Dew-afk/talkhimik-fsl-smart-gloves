@@ -133,6 +133,9 @@ class AppStrings {
   // Reply panel (FR-7)
   static const replyHint = 'Type a reply for the signer…';
   static const sendReply = 'Send reply';
+  static const speakReply = 'Speak a reply (Filipino or English)';
+  static const speechUnavailable =
+      'Speech-to-text is not available on this phone. Install or update the Google app.';
 
   // Calibration wizard (master §4)
   static const calibrationTitle = 'Calibration';
@@ -388,6 +391,9 @@ class AppStrings {
   static const shareAll = 'Share all for training';
   static String shareAllOf(String name) => "Share $name's recordings";
   static String shareAllFailed(Object e) => "Couldn't share: $e";
+  static const sessionLogsTile = 'Session logs';
+  static const sessionLogsTileSubtitle =
+      'Every spoken word with its response time (ms), to share as a CSV';
   static const shareAllNoData =
       'No recorded data yet — record some takes first.';
   // On-phone training

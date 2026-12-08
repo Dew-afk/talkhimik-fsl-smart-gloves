@@ -151,6 +151,26 @@ void main() {
     expect(logEntries.first.wordId, 1);
   });
 
+  test('logged latency runs from the deciding frame arriving to speech',
+      () async {
+    final (c, left, _, _, logs, _) = makeContainer();
+    c.read(transcriptControllerProvider);
+    await pump(c);
+
+    left.emitStatus(const DeviceStatusPacket(uncalibrated: false));
+    // Frames stamped 300 ms in the past: the log must include that time.
+    for (var i = 0; i < 25; i++) {
+      left.emitTelemetry(fistFrame(i,
+          at: DateTime.now().subtract(const Duration(milliseconds: 300))));
+      await pump(c);
+    }
+
+    final sessionId = c.read(transcriptControllerProvider).sessionId;
+    final logged = await logs.eventsForSession(sessionId);
+    expect(logged.length, 1);
+    expect(logged.first.latencyMs, inInclusiveRange(300, 2000));
+  });
+
   test('recognizer is OFF in mock mode: no events reach the transcript '
       'from the phone path', () async {
     final (c, left, _, _, _, _) = makeContainer(mock: true);

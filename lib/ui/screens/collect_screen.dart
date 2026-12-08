@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../application/coverage_controller.dart';
@@ -11,6 +12,7 @@ import '../../application/providers.dart';
 import '../../core/strings/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/dataset/coverage_index.dart';
+import '../../data/dataset/zip_writer.dart';
 import '../../data/model/model_trainer.dart' show TrainedModel;
 import '../../domain/models/telemetry_packet.dart';
 import '../../domain/vocab/custom_word.dart';
@@ -150,9 +152,17 @@ class _CollectScreenState extends ConsumerState<CollectScreen> {
       // A file deleted since the list was built would fail the whole share.
       final existing = [
         for (final f in files)
-          if (await File(f.path).exists()) f
+          if (await File(f.path).exists()) File(f.path)
       ];
-      await SharePlus.instance.share(ShareParams(files: existing));
+      // One zip holding one folder: chat apps rename loose files, which
+      // broke the CSV/sidecar pairing the trainer needs.
+      final t = DateTime.now();
+      String two(int v) => v.toString().padLeft(2, '0');
+      final name = 'talkhimik_dataset_${signer ?? 'all'}_'
+          '${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}';
+      final zip = await writeZip(
+          '${(await getTemporaryDirectory()).path}/$name.zip', name, existing);
+      await SharePlus.instance.share(ShareParams(files: [XFile(zip.path)]));
     } catch (e) {
       // Before, a failure here was silent: the button looked dead.
       messenger.showSnackBar(

@@ -13,6 +13,7 @@ import '../data/glove/mock_glove_connection.dart';
 import '../data/model/model_asset_loader.dart';
 import '../data/model/trained_model_store.dart';
 import '../data/storage/calinfo_cache.dart';
+import '../data/speech/speech_input.dart';
 import '../data/storage/settings_service.dart';
 import '../data/tts/flutter_tts_service.dart';
 import '../data/tts/tts_service.dart';
@@ -183,6 +184,8 @@ final peopleControllerProvider =
 final appVersionProvider = Provider<String>((ref) => kAppVersion);
 
 final ttsServiceProvider = Provider<TtsService>((ref) => FlutterTtsService());
+
+final speechInputProvider = Provider<SpeechInput>((ref) => SpeechInput());
 
 final ttsControllerProvider =
     NotifierProvider<TtsController, TtsState>(TtsController.new);

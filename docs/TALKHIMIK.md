@@ -210,14 +210,14 @@ in debug builds.
 
 | Code | Feature | Where |
 |---|---|---|
-| FR-1..7 | Transcript, TTS, bubbles, confidence, vocabulary, corrections, reply | transcript/tts controllers (keep areas) |
+| FR-1..7 | Transcript, TTS, bubbles, confidence, vocabulary, corrections, reply (typed, or spoken via the mic: Android speech recognizer, fil-PH + en-US, Taglish kept as heard; needs the Google app, internet unless offline packs are installed) | transcript/tts controllers (keep areas) |
 | FR-8 | Firmware-driven 10-step calibration wizard, glove-authoritative | `calibration_controller.dart`, `calinfo_cache.dart` |
 | FR-9 | Dataset recorder — 5 Hz labeled streams, CSV + sidecar | `dataset_recorder_controller.dart`, `dataset_file_writer.dart` |
 | FR-10 | Hive event log + sync queue (C-S4) | `hive_log_store.dart` (boxes: events, syncQueue, sessions) |
 | FR-12 | Status bar (both gloves aggregate) | `device_status_bar.dart` |
 | FR-13 | People (IDs/nicknames, own calibration + model) + consent (shared_preferences only) | `people_controller.dart`, `settings_controller.dart`, `settings_service.dart` |
 | FR-15 | TTS/settings | tts/settings controllers |
-| FR-16 | Event CSV export | `export_controller.dart` (logging continues; the Session logs screen `/export` has no button since 2026-12-05 — add a tile back to restore) |
+| FR-16 | Event CSV export | `export_controller.dart`; Settings → Developer → Session logs opens `/export`, whose button saves and shares the CSV. `latencyMs` (NFR-1) for phone recognition = deciding frame's BLE arrival → text shown and handed to TTS (TTS engine start not included) |
 | NFR-1/7/8/9 | Latency ≤ 500 ms · terminology · consent gate · 3 s banner | transcript, strings, recorder, glove |
 
 ---
@@ -738,7 +738,11 @@ telemetry (20 Hz) ── signing hand (Home → Hand menu)
   word and keeps its recordings; adding it again restores it). They are spoken
   only after recording, training and installing a new model.
 - "Share all for training" exports every CSV + sidecar + the coverage
-  index + `words.json` (custom word ids, still phrases) through the share sheet (multi-file, no zip).
+  index + `words.json` (custom word ids, still phrases) as ONE zip,
+  `talkhimik_dataset_<person|all>_<yyyymmdd_hhmm>.zip`, holding one folder of
+  the same name (`lib/data/dataset/zip_writer.dart`, no package). Chat apps
+  renamed loose CSVs, breaking the CSV/sidecar pairing. Unzip, then
+  `python train.py <folder>`.
 
 ## 15. Training pipeline (`ml/`, C3) — how to ship a new model
 
@@ -776,7 +780,10 @@ cross-person generalization is untested); three input variants are
 compared (A = angles, B = angles + roll/pitch, C = angles + world-up
 vector `up_x/up_y/up_z` = (sin p, cos p·sin r, cos p·cos r), which does
 not wrap at roll ±180 or blow up near pitch 90; yaw never used); outputs:
-report.md, MODEL_CARD.md, confusion matrix CSV/PNG, weights.json,
+report.md, MODEL_CARD.md, confusion matrix CSV/PNG (all for the export
+hand = the hand with the most rows; its best variant is chosen within that
+hand only — before 2026-12-05 the best of either hand was exported under the
+export hand's label), weights.json,
 labels.json (hand, input spec, class→word_id map, confidence floor,
 trained-on summary, metrics).
 `python test_pipeline.py` verifies the whole pipeline on synthetic data.

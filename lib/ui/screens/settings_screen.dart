@@ -270,6 +270,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: (v) =>
                     settingsController.setPhoneRecognitionEnabled(v),
               ),
+              ListTile(
+                key: const Key('session-logs-tile'),
+                leading: const Icon(Icons.timer_outlined),
+                title: const Text(AppStrings.sessionLogsTile),
+                subtitle: const Text(AppStrings.sessionLogsTileSubtitle),
+                onTap: () {
+                  // The list loads once per build; re-read today's words.
+                  ref.invalidate(exportControllerProvider);
+                  Navigator.of(context).pushNamed('/export');
+                },
+              ),
               const RecognitionDebugPanel(),
               // Live link diagnostics (fix B1) — works with mock values too.
               const BleDiagnosticsPanel(),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -182,7 +183,10 @@ class TranscriptController extends Notifier<TranscriptState> {
       englishText: english,
       confidence: packet.confidence,
       confidenceLevel: _levelName(level),
-      latencyMs: packet.latencyMs,
+      // NFR-1 system latency: up to the moment the text is shown and
+      // handed to speech (logged right after speak()).
+      latencyMs: packet.latencyMs +
+          DateTime.now().difference(packet.receivedAt).inMilliseconds,
       gloveTimestampMs: packet.gloveTimestampMs,
       receivedAt: packet.receivedAt,
       source: source,
@@ -195,8 +199,9 @@ class TranscriptController extends Notifier<TranscriptState> {
     // Fire-and-forget: logging must never block the recognition loop.
     unawaited(ref.read(logStoreProvider).appendEvent(logEntry).then<void>(
           (_) {},
-          onError: (_) {
-            // Surface in debug only; the transcript path is unaffected.
+          onError: (Object e) {
+            // The transcript path is unaffected; leave a trace in logcat.
+            debugPrint('TALKHIMIK log append failed: $e');
           },
         ));
   }

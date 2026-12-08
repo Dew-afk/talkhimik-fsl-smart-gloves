@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../application/providers.dart';
 import '../widgets/anim.dart';
@@ -64,6 +65,12 @@ class ExportScreen extends ConsumerWidget {
                               SnackBar(content: Text('Saved to $path')),
                             );
                           }
+                          // The saved copy is app-private; share gets it off
+                          // the phone. A failed share keeps the saved file.
+                          try {
+                            await SharePlus.instance.share(
+                                ShareParams(files: [XFile(path)]));
+                          } catch (_) {}
                         },
                       ),
                     ),

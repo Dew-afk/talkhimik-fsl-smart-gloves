@@ -336,7 +336,8 @@ class RecognitionController extends Notifier<RecognitionState> {
     ref.read(recognitionEventBusProvider).add(GestureResultPacket(
           wordId: wordId,
           confidence: confidence,
-          gloveTimestampMs: now.millisecondsSinceEpoch,
+          // Arrival of the deciding frame, so latency covers recognition.
+          gloveTimestampMs: telemetry.receivedAt.millisecondsSinceEpoch,
           receivedAt: now,
           source: classifier.source,
           modelVersion: classifier.modelVersion,

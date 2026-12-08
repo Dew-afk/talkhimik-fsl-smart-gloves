@@ -210,6 +210,43 @@ def main():
                              encoding="utf-8").read()
         assert "| _wrong_A | 1 | 1 | 1 |" in sparse_report  # held like an A
 
+        # --- the exported model is the canonical hand's own -----------
+        # L has more rows but look-alike classes; R is easy and different.
+        # Before the fix the more accurate R model was exported as "L".
+        hands_dir = os.path.join(tmp, "hands")
+        os.makedirs(hands_dir)
+        rng = np.random.default_rng(5)
+        per_hand = {"L": {"A": [55, 72, 72, 72, 72], "S": [58, 70, 70, 70, 70],
+                          "T": [52, 74, 74, 74, 74]},
+                    "R": {"B": [75, 12, 12, 12, 12], "Y": [12, 72, 72, 72, 12],
+                          "C": [40, 40, 40, 40, 40]}}
+        for hand, clusters in per_hand.items():
+            for s in range(6):
+                name = f"S-{hand}{s}"
+                lines = [",".join(synth._header())]
+                for li, (label, center) in enumerate(clusters.items()):
+                    for t in range(1, 6 if hand == "L" else 3):
+                        lines += synth._csv_lines(
+                            name, "P-001", hand, 3, label, li * 10 + t,
+                            np.clip(rng.normal(center, 4, (4, 5)), 0, 90),
+                            np.zeros((4, 2)))
+                base = os.path.join(hands_dir, name)
+                with open(base + ".csv", "w", encoding="utf-8") as f:
+                    f.write("\n".join(lines) + "\n")
+                with open(base + "_sidecar.json", "w", encoding="utf-8") as f:
+                    json.dump(synth._sidecar(name, "P-001", hand, 3,
+                                             len(lines) - 1), f)
+        hands_out = os.path.join(tmp, "hands_out")
+        argv, sys.argv = sys.argv, ["train.py", hands_dir, "--out", hands_out]
+        try:
+            train.main()
+        finally:
+            sys.argv = argv
+        exported = json.load(open(os.path.join(hands_out, "labels.json"),
+                                  encoding="utf-8"))
+        assert exported["hand"] == "L", exported["hand"]
+        assert sorted(c["label"] for c in exported["classes"]) ==             ["A", "S", "T"], exported["classes"]
+
         # --- conflict report: look-alikes are named, others are not ----
         rng = np.random.default_rng(3)
         alike = []

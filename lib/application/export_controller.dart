@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,6 +56,15 @@ class ExportController extends Notifier<ExportState> {
   }
 
   Future<void> _load() async {
+    try {
+      await _loadSummaries();
+    } catch (e) {
+      debugPrint('TALKHIMIK session list failed: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> _loadSummaries() async {
     final store = ref.read(logStoreProvider);
     final sessions = await store.sessions();
     final summaries = <SessionSummary>[];

@@ -17,9 +17,11 @@ class HiveLogStore implements LogStore {
   final String _syncBox;
   final String _sessionsBox;
 
-  late Box<GestureLogEntry> _events;
+  // Untyped: entries of another type left by older builds are skipped when
+  // listing instead of crashing the whole list.
+  late Box _events;
   late Box<SyncQueueEntry> _syncQueue;
-  late Box<SessionMeta> _sessions;
+  late Box _sessions;
 
   static bool _adaptersRegistered = false;
 
@@ -36,9 +38,9 @@ class HiveLogStore implements LogStore {
   @override
   Future<void> init() async {
     registerAdapters(_hive);
-    _events = await _hive.openBox<GestureLogEntry>(_eventsBox);
+    _events = await _hive.openBox(_eventsBox);
     _syncQueue = await _hive.openBox<SyncQueueEntry>(_syncBox);
-    _sessions = await _hive.openBox<SessionMeta>(_sessionsBox);
+    _sessions = await _hive.openBox(_sessionsBox);
   }
 
   @override
@@ -56,6 +58,7 @@ class HiveLogStore implements LogStore {
   @override
   Future<List<GestureLogEntry>> eventsForSession(String sessionId) async =>
       _events.values
+          .whereType<GestureLogEntry>()
           .where((e) => e.sessionId == sessionId)
           .toList()
         ..sort((a, b) => a.receivedAt.compareTo(b.receivedAt));
@@ -66,7 +69,7 @@ class HiveLogStore implements LogStore {
 
   @override
   Future<List<SessionMeta>> sessions() async =>
-      _sessions.values.toList()
+      _sessions.values.whereType<SessionMeta>().toList()
         ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
 
   @override

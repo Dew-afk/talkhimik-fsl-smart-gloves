@@ -141,4 +141,18 @@ void main() {
     expect(remaining.single.logEntryId, isNot(e1.id));
     expect(remaining.single.logEntryId, e2.id);
   });
+
+  test('a stray entry left by an older build does not hide the log',
+      () async {
+    // Seen on a phone: a String in the sessions box crashed the listing.
+    final prefix = 't${boxCounter - 1}_';
+    await Hive.box('${prefix}sessions').put('old', 'not a session');
+    await Hive.box('${prefix}events').add('not an event');
+    await store.startSession(SessionMeta(
+        sessionId: 'S-1', participantId: 'P-001', startedAt: DateTime(2026)));
+    await store.appendEvent(sampleEntry());
+
+    expect((await store.sessions()).map((s) => s.sessionId), ['S-1']);
+    expect(await store.eventsForSession('S-1'), hasLength(1));
+  });
 }

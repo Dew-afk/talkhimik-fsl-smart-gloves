@@ -723,7 +723,10 @@ def main():
         train_hands = [max(hands, key=lambda h: len(hand_rows[h]))]
     canonical = max(train_hands, key=lambda h: len(hand_rows[h]))
 
-    best = None  # (variant, model, mu, sigma, metrics, floor, floor_table)
+    # Best variant per hand. Only the canonical hand is exported: picking
+    # the best across hands once exported the other hand's model under the
+    # canonical hand's label (and with its motion gates).
+    best_by_hand = {}
     for hand in train_hands:
         hr = hand_rows[hand]
         sessions = split_sessions(hr, args.seed)
@@ -759,9 +762,11 @@ def main():
                 model, (X_test - mu) / sigma, rows_for(hr, sessions[2]))
             candidate = (hand, variant, model, mu, sigma, metrics, floor,
                          floor_table)
+            best = best_by_hand.get(hand)
             if best is None or metrics["accuracy"] > best[5]["accuracy"]:
-                best = candidate
+                best_by_hand[hand] = candidate
 
+    best = best_by_hand[canonical]
     hand, variant, model, mu, sigma, metrics, floor, floor_table = best
     trained_on = {
         "dataset_hash": dataset_hash,
@@ -873,7 +878,7 @@ def _report_text(args, loader_report, hands, train_hands, canonical,
         lines.append(f"| {c} | {m['precision']} | {m['recall']} | "
                      f"{m['f1']} |")
     lines += ["", "## Most confusable pairs",
-              *(f"- {a} → {b}: {n}" for a, b, n in
+              *(f"- {a} -> {b}: {n}" for a, b, n in
                 metrics["confusables"]), "",
               "## Confidence floor (held-out precision >= 95%)",
               f"floor: {floor if floor is not None else 'unreachable'}"
