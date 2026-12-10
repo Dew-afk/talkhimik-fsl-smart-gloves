@@ -7,12 +7,8 @@ class AppStrings {
   AppStrings._();
 
   static const appTitle = 'Talkhimik';
-  static const appTagline = 'FSL Smart Glove · Bridging silent gestures '
-      'to spoken Filipino words';
 
   // Connection and status (FR-12)
-  static const mockGloveName = 'Demo glove';
-  static const realGloveName = 'Real glove';
   static const demoTag = 'Demo';
   static const statusBothConnected = 'Both gloves connected';
   static const statusOneConnected = 'One glove connected';
@@ -21,7 +17,6 @@ class AppStrings {
   static const connectionDetails = 'Connection details';
   static const uncalibratedBanner = 'Uncalibrated — calibrate now';
   static const connectGloves = 'Connect gloves';
-  static const listening = 'Listening';
   static const batteryLeft = 'L';
   static const batteryRight = 'R';
   static const batteryLeftGlove = 'Left glove battery';
@@ -44,15 +39,8 @@ class AppStrings {
   static const diagLastError = 'Last error';
   static const diagFreshness = 'Since telemetry';
   static const connectionLost = 'Connection lost — reconnecting…';
-  static const connected = 'Connected';
-  static const disconnected = 'Not connected';
-  static const reconnecting = 'Reconnecting…';
   static const uncalibrated = 'Uncalibrated';
   // Firmware STATUS error codes (Code Reference §5.3)
-  static const sensorFault = 'Sensor fault';
-  static const captureNotCalibrating = 'Capture not allowed';
-  static const unknownCommand = 'Unknown command';
-  static const spanReject = 'Redo — too close to flat';
   static const gloveError = 'Glove error';
 
   /// Banner text for the STATUS error byte — the result of the LAST command
@@ -105,7 +93,6 @@ class AppStrings {
   static const rawAdc = 'Raw ADC';
   static const resistanceOhm = 'Resistance (Ω)';
   static const zeroYaw = 'Zero yaw';
-  static const weakSignal = 'Weak signal';
   static const handMismatchWarning = 'Hand mismatch — check glove name';
   static const noFramesYet = 'No frames yet';
 
@@ -310,7 +297,6 @@ class AppStrings {
   static const reviewInclude = 'Use for training again';
   static const reviewTrim = 'Trim first and last row';
   static const reviewDelete = 'Delete take';
-  static const reviewDeleteTitle = 'Delete this take?';
   static const reviewDeleteBody =
       'Its rows are removed from the recording. This cannot be reversed. '
       'Leaving it out instead keeps it.';
@@ -411,7 +397,6 @@ class AppStrings {
       '$what: $signs signs ($list) · test accuracy $pct%'
       '${optimistic ? ' (one sitting: optimistic)' : ''} · floor '
       '${floor.toStringAsFixed(2)}';
-  static const trainOneHand = 'One-hand model';
   static const trainLeft = 'Left glove';
   static const trainRight = 'Right glove';
   static String trainHandSkipped(String glove) =>
@@ -428,8 +413,6 @@ class AppStrings {
       '$restTakes REST takes';
 
   // Phone-side recognition (C1)
-  static const recognitionSection = 'Recognition';
-  static const recognitionSigningHand = 'Signing hand';
   static const recognitionSigningHandSubtitle =
       'Which glove the phone reads signs from. Both: only the words '
       'recorded with both gloves.';
@@ -460,14 +443,9 @@ class AppStrings {
   static const recogDebugPaused =
       'Paused — the glove is sending its own results.';
   static const recogDebugNoHand = 'No signing hand connected.';
-  static const gateUncalibrated = 'uncalibrated';
-  static const gateStale = 'stale';
-  static const gateInvalidFinger = 'invalid finger';
-  static const gateReleased = 'released';
 
   // Spelling mode (letters build one word, sent after a pause)
   static const spellSection = 'Spelling';
-  static const spellToggle = 'Spell words (group letters)';
   static const spellToggleSubtitle =
       'Signed letters build one word in a bubble, then send after a pause.';
   static String spellDelayLabel(int ms) =>
