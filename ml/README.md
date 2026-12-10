@@ -65,12 +65,12 @@ Run the self-check (synthetic data, no real dataset needed):
   Dart fallback reads exactly this), `labels.json` (input spec, class →
   word_id map, confidence floor, trained-on summary, metrics).
 
-One person only: `--signer <person>` (the Settings → Person name). Their
-model goes in `assets/models/<person lowercase>/`, listed in `pubspec.yaml`.
+One person only: `--signer <person>` (the Settings → Person name).
 
 ## Shipping a new model to the app (C4)
 
-Copy `labels.json` and `weights.json` into `assets/models/` and rebuild
+Optional: the app ships no model; each person trains on the phone
+(Collect → Train), which wins over a shipped one. To ship one anyway, copy `labels.json` and `weights.json` into `assets/models/` and rebuild
 (`flutter clean` first when a file is added or removed). The
 app works with no model present (falls back to the C1 threshold rules).
 

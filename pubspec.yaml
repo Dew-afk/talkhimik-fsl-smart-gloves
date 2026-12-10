@@ -30,14 +30,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    # Trained model (labels.json + weights.json, optional *_two.json).
-    # The app works with no model present —
-    # it falls back to the C1 threshold rules.
+    # No model ships: each person trains on the phone (Collect → Train).
+    # Drop labels.json + weights.json here to ship one; until a model
+    # exists the app uses the C1 threshold rules.
     - assets/models/
-    # One line per person with their own model:
-    - assets/models/dewey/
-    - assets/models/nadine/
-    - assets/models/shina/
   fonts:
     - family: Inter
       fonts:

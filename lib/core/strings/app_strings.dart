@@ -390,7 +390,6 @@ class AppStrings {
       'new words work right after.';
   static const trainButton = 'Train model';
   static const trainRunning = 'Training…';
-  static const trainUseBuiltIn = 'Use built-in model';
   static const trainUsingPhone = 'Using the model trained on this phone.';
   static String trainResult(String what, int signs, String list, int pct,
           double floor, bool optimistic) =>

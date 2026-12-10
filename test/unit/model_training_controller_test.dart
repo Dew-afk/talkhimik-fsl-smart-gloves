@@ -45,7 +45,7 @@ void _writeSession(Directory dir, String id, Map<String, double> labels,
 }
 
 void main() {
-  test('train → saved → the app runs the phone model; built-in restores',
+  test('train → saved → the app runs the phone model',
       () async {
     final tmp = Directory.systemTemp.createTempSync('talkhimik_train');
     addTearDown(() => tmp.deleteSync(recursive: true));
@@ -76,13 +76,6 @@ void main() {
     final bundle = await c.read(modelBundleProvider.future);
     expect(bundle!.labels.datasetHash, startsWith('phone-'));
     expect(bundle.labels.classes.map((e) => e.wordId), [1, 2, 0]);
-
-    await c.read(modelTrainingControllerProvider.notifier).useBuiltIn();
-    expect(c.read(modelTrainingControllerProvider).hasPhoneModel, isFalse);
-    expect(models.existsSync() && Directory('${models.path}/_shared').existsSync(),
-        isFalse);
-    final after = await c.read(modelBundleProvider.future);
-    expect(after?.labels.datasetHash ?? '', isNot(startsWith('phone-')));
   });
 
   test('too little data: a clear message, nothing saved', () async {

@@ -669,12 +669,6 @@ class _TrainCard extends ConsumerWidget {
                     t.running ? AppStrings.trainRunning : AppStrings.trainButton),
                 onPressed: t.running || recording ? null : trainer.train,
               ),
-              if (t.hasPhoneModel)
-                TextButton(
-                  key: const Key('train-use-built-in'),
-                  onPressed: t.running ? null : trainer.useBuiltIn,
-                  child: const Text(AppStrings.trainUseBuiltIn),
-                ),
             ]),
             if (t.error != null) ...[
               const SizedBox(height: 8),

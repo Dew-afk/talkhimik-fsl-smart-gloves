@@ -5,8 +5,8 @@ import 'model_trainer.dart';
 
 /// Models trained on the phone, kept in the app-support directory under
 /// `talkhimik_models/<person>/` (`_shared` when no person is active), in
-/// the same labels/weights JSON files the shipped assets use. They win over
-/// the shipped models until removed.
+/// the same labels/weights JSON files as an (optional) shipped model, which
+/// they always win over.
 class TrainedModelStore {
   TrainedModelStore(this._dirProvider);
 
@@ -39,12 +39,6 @@ class TrainedModelStore {
         await labels.writeAsString(model.labelsJson);
       }
     }
-  }
-
-  /// Removes [person]'s phone-trained models (back to the shipped ones).
-  Future<void> delete(String person) async {
-    final dir = await _dirFor(person);
-    if (await dir.exists()) await dir.delete(recursive: true);
   }
 
   Future<bool> exists(String person) async {

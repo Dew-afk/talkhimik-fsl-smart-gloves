@@ -20,8 +20,8 @@
 MPU-6050/6500 each) stream telemetry to the app over BLE; the app renders
 two animated hands, drives the firmware calibration wizard, records
 calibration-aware datasets (CSV + sidecar), and recognizes static letters
-ON THE PHONE (§13) — threshold rules today, a trained MLP from
-`assets/models/` when one ships (§15). On-glove TFLM label packets remain
+ON THE PHONE (§13) — a MLP each person trains on the phone (§15),
+threshold rules until one exists. No model ships with the app. On-glove TFLM label packets remain
 the next firmware stage (planned).
 
 ### Tech stack
@@ -329,10 +329,10 @@ seq-gap loss, trailing-second update rate, mismatch flag):
 - The motion sensor setup (mount) stays on the glove and is shared.
 - First run after the update: the existing participant id becomes the
   first person and keeps the cached `calinfo.L/R`.
-- Models: `assets/models/<person lowercase>/labels.json` + `weights.json`
-  (and `_two` files) win over the shared `assets/models/` model. Each
-  folder must be listed in `pubspec.yaml` (assets are not recursive) and
-  the app rebuilt.
+- Models: each person's phone-trained model (`talkhimik_models/<person>/`).
+  A model dropped in `assets/models/` (optional, none ships) is used only
+  when the person has none; `assets/models/<person lowercase>/` also
+  works if that folder is listed in `pubspec.yaml`.
 
 ### Motion sensor setup (IMU mount, fw 1.3.0)
 
@@ -624,17 +624,17 @@ telemetry (20 Hz) ── signing hand (Home → Hand menu)
   representative letter (A·B·F·D·V·U·W·I·Y·C). Merged classes are never
   presented as certain: confidence capped at 0.55. Rules are first-match
   in table order.
-- **Trained model (C4):** `assets/models/weights.json` + `labels.json`
-  run as a pure-Dart MLP (in → 32 → 32 → softmax; normalization baked
+- **Trained model (C4):** `weights.json` + `labels.json` (phone-trained,
+  or optionally shipped in `assets/models/`) run as a pure-Dart MLP (in → 32 → 32 → softmax; normalization baked
   into layer 1, so the phone passes raw degrees). Source
   `phone-tflite`, model version `mlp-<dataset_hash8>`. Below the
   labels.json confidence floor or on the `_rest` class nothing is
   emitted (it counts as a release). No model present / wrong hand /
   corrupt files → the threshold rules take over (`ClassifierFactory`).
-  Shipped (2026-11-29): left hand, variant A, 5 classes (A, B, J,
-  Magkano?, `_rest`) from two cal-6 sessions; 70/71 unseen takes right
-  (same sitting, so optimistic), floor 0.80. No right model: the right
-  glove alone uses the threshold rules. Known look-alikes on any hand:
+  No model ships (built-in models removed 2026-12-10: trained on old
+  calibrations, and the phone-trained model always won). Uninstalling or
+  clearing app data deletes recordings and models, so keep the Collect
+  zip exports. Known look-alikes on any hand:
   A/M/N/Ñ/T (thumb position) and U/V (finger spread).
 - **Two-hand model (optional):** `assets/models/weights_two.json` +
   `labels_two.json` (hand `LR`, inputs `L_*` then `R_*`: each glove's 5
@@ -752,11 +752,10 @@ telemetry (20 Hz) ── signing hand (Home → Hand menu)
 3. train      ml/.venv: python train.py <folder> --out out
               (pip install -r requirements.txt; --signer <person> trains
               on that person's recordings only)
-4. install    copy out/weights.json + out/labels.json (and
-              weights_two.json + labels_two.json when Both takes were
-              recorded) into assets/models/ — or assets/models/<person>/
-              for a person's own model, listed in pubspec.yaml — and
-              rebuild the app
+4. install    usually skip: Collect → Train on this phone makes the
+              model. To ship one instead, copy out/weights.json +
+              out/labels.json (+ _two files) into assets/models/,
+              flutter clean, rebuild
 5. test       Home with the real glove: debug panel shows
               phone-tflite + the model version
 ```
@@ -808,7 +807,7 @@ recordings exist. When Both recordings exist but make no two-hand model
 (needs 2+ words, rest counts, with 5+ takes each), the card says so and
 lists the Both takes found per word (`TrainingOutput.twoHandSkipped`). It writes the same `labels.json` / `weights.json`
 (+ `_two`) to app-support `talkhimik_models/<person or _shared>/`; those
-win over the shipped assets until **Use built-in model** deletes them.
+win over any model in `assets/models/`; training again replaces them.
 `trained_on.trained_by = "phone"`, `dataset_hash = phone-<ms>`.
 
 Left to `train.py` (thesis evaluation): leave-one-signer-out, wrong-move

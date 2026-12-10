@@ -101,14 +101,4 @@ class ModelTrainingController extends Notifier<ModelTrainingState> {
       }
     }
   }
-
-  /// Back to the models that shipped with the app.
-  Future<void> useBuiltIn() async {
-    await ref
-        .read(trainedModelStoreProvider)
-        .delete(ref.read(peopleControllerProvider).active);
-    if (!ref.mounted) return;
-    state = state.copyWith(
-        clearMessages: true, hasPhoneModel: false, revision: state.revision + 1);
-  }
 }
